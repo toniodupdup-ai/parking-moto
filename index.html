@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <!-- OpenStreetMap exige un Referer pour servir les tuiles ; on n'envoie que l'origine. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Parking moto Paris</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23173f8a'/><text x='16' y='24' font-family='Arial' font-weight='700' font-size='22' text-anchor='middle' fill='white'>P</text></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map" role="region" aria-label="Carte des stationnements moto"></div>
+
+  <main class="panel">
+    <header class="panel-head">
+      <h1>Parking moto Paris</h1>
+      <div class="actions">
+        <button id="btn-locate" class="btn btn-main" type="button">Autour de moi</button>
+        <button id="btn-pick" class="btn" type="button" aria-pressed="false">Choisir un point</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <button id="btn-retry" class="btn" type="button" hidden>Réessayer</button>
+    </header>
+
+    <!-- Emplacement sélectionné : le plus proche par défaut -->
+    <section id="selected" class="selected" aria-label="Emplacement sélectionné" hidden>
+      <div class="plaque">
+        <p id="sel-district" class="plaque-district"></p>
+        <p id="sel-street" class="plaque-street"></p>
+      </div>
+      <dl class="facts">
+        <div><dt>Places</dt><dd id="sel-places"></dd></div>
+        <div id="sel-distance-row"><dt>Distance</dt><dd id="sel-distance"></dd></div>
+        <div><dt>Régime</dt><dd id="sel-regime"></dd></div>
+      </dl>
+      <p id="sel-note" class="note"></p>
+      <a id="sel-go" class="btn btn-main btn-go" target="_blank" rel="noopener noreferrer">Y aller</a>
+    </section>
+
+    <section id="nearby" hidden>
+      <h2>Les plus proches</h2>
+      <ol id="list" class="list"></ol>
+    </section>
+
+    <footer class="foot">
+      Emplacements recensés par la Ville de Paris, sans disponibilité en temps réel. Distances à vol d'oiseau.
+      Source : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL).
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>
