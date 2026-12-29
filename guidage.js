@@ -3,7 +3,7 @@
  *
  * L'itinéraire vient du service public de l'IGN (profil voiture, sans trafic).
  * La progression, les annonces et les alertes de zone sont calculées ici,
- * à chaque position GPS transmise par app.js.
+ * à chaque position GPS transmise par app.js. La caméra est dans conduite.js.
  */
 'use strict';
 
@@ -30,22 +30,11 @@ const guide = {
   announced: new Set(),
   refused: new Set(),   // emplacements signalés pleins pendant ce guidage
   sound: true,
-  followMap: true,
   wakeLock: null,
   audio: null,
 };
 
-const routeLayer = L.layerGroup();
-let arrowMarker = null;
-
 // ---------- Itinéraire ----------
-
-/** Distance en mètres entre deux points [lon, lat], valable à courte distance. */
-function metersBetween(a, b) {
-  const dx = (b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180);
-  const dy = (b[1] - a[1]) * 111320;
-  return Math.hypot(dx, dy);
-}
 
 const SIDES = { left: 'à gauche', right: 'à droite' };
 const TURN_ANGLES = {
@@ -141,9 +130,9 @@ function zonesOnRoute({ coords, cumulated }) {
 
 /** Point de l'itinéraire le plus proche de la position, entre deux distances. */
 function projectOnRoute({ coords, cumulated }, position, from, to) {
-  const scaleX = 111320 * Math.cos((position.lat * Math.PI) / 180);
-  const xy = ([lon, lat]) => [(lon - position.lon) * scaleX, (lat - position.lat) * 111320];
-  let best = { off: Infinity, along: 0, bearing: 0 };
+  const scaleX = M_PER_DEG * Math.cos((position.lat * Math.PI) / 180);
+  const xy = ([lon, lat]) => [(lon - position.lon) * scaleX, (lat - position.lat) * M_PER_DEG];
+  let best = { off: Infinity, along: 0 };
   for (let i = 0; i < coords.length - 1; i += 1) {
     if (cumulated[i + 1] < from || cumulated[i] > to) continue;
     const [ax, ay] = xy(coords[i]);
@@ -152,11 +141,7 @@ function projectOnRoute({ coords, cumulated }, position, from, to) {
     const t = Math.min(1, Math.max(0, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
     const off = Math.hypot(ax + dx * t, ay + dy * t);
     if (off < best.off) {
-      best = {
-        off,
-        along: cumulated[i] + (cumulated[i + 1] - cumulated[i]) * t,
-        bearing: (Math.atan2(dx, dy) * 180) / Math.PI,
-      };
+      best = { off, along: cumulated[i] + (cumulated[i + 1] - cumulated[i]) * t };
     }
   }
   return best;
@@ -180,7 +165,7 @@ async function requestRoute() {
     if (id !== guide.requestId || !guide.active) return;
     Object.assign(guide, { route, progress: 0, offRouteCount: 0, arrived: false, loading: false });
     guide.announced.clear();
-    drawRoute();
+    drawRoute(route.coords);
     updateGuide();
   } catch (error) {
     if (id !== guide.requestId || !guide.active) return;
@@ -196,7 +181,7 @@ async function requestRoute() {
 /** Appelée par app.js à chaque position GPS pendant le guidage. */
 function onGuidePosition() {
   if (!guide.route) {
-    drawArrow(state.position.heading || 0);
+    driveTo({});
     if (!guide.loading && Date.now() - guide.lastRequestAt > ROUTE_RETRY_MS) requestRoute();
     return;
   }
@@ -213,7 +198,7 @@ function updateGuide() {
   if (match.off > tolerance) match = projectOnRoute(route, position, guide.progress, Infinity);
 
   if (match.off > tolerance && !guide.arrived) {
-    drawArrow(position.heading || 0);
+    driveTo({});
     guide.offRouteCount += 1;
     if (guide.offRouteCount >= OFF_ROUTE_FIXES && !guide.loading
         && Date.now() - guide.lastRequestAt > ROUTE_RETRY_MS) {
@@ -223,18 +208,22 @@ function updateGuide() {
     return;
   }
   guide.offRouteCount = 0;
-  drawArrow(match.bearing);
-  if (guide.arrived) return;
+  if (guide.arrived) {
+    driveTo({ route, along: match.along, turnDistance: 0 });
+    return;
+  }
   guide.progress = match.along;
 
   const remaining = route.total - guide.progress;
   if (remaining <= ARRIVAL_M) {
+    driveTo({ route, along: match.along, turnDistance: 0 });
     arrive();
     return;
   }
 
   const next = route.steps.find((step) => step.action && step.at > guide.progress);
   const distance = next.at - guide.progress;
+  driveTo({ route, along: match.along, turnDistance: distance });
   renderInstruction({ ...next, distance: formatDistance(distance) });
   announceStep(next, distance);
   updateZone();
@@ -328,35 +317,6 @@ function renderRemaining(meters) {
   $('guide-remaining').textContent = `${formatDistance(meters)}, ${Math.max(1, Math.round(seconds / 60))} min, arrivée vers ${eta}`;
 }
 
-function drawRoute() {
-  routeLayer.clearLayers().addTo(map);
-  const line = guide.route.coords.map(([lon, lat]) => [lat, lon]);
-  const common = { interactive: false, lineCap: 'round', lineJoin: 'round' };
-  L.polyline(line, { ...common, weight: 11, color: cssColor('--ground'), opacity: 0.9 }).addTo(routeLayer);
-  L.polyline(line, { ...common, weight: 6, color: cssColor('--route') }).addTo(routeLayer);
-}
-
-function drawArrow(bearing) {
-  const latLng = [state.position.lat, state.position.lon];
-  if (!arrowMarker) {
-    arrowMarker = L.marker(latLng, {
-      interactive: false,
-      icon: L.divIcon({
-        className: 'me-arrow', iconSize: [38, 38],
-        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 17 4 21Z"/></svg>',
-      }),
-    }).addTo(map);
-  }
-  arrowMarker.setLatLng(latLng);
-  arrowMarker.getElement().firstElementChild.style.transform = `rotate(${bearing}deg)`;
-  if (guide.followMap) map.setView(latLng, Math.max(map.getZoom(), 17), { animate: true });
-}
-
-function setFollowMap(follow) {
-  guide.followMap = follow;
-  $('btn-recenter').hidden = follow;
-}
-
 // ---------- Démarrage, changement de place, fin ----------
 
 function startGuide(spot) {
@@ -373,9 +333,9 @@ function startGuide(spot) {
   document.body.classList.add('guiding');
   $('guide').hidden = false;
   $('btn-stop').textContent = 'Arrêter';
-  map.invalidateSize();
-  originMarker?.remove();
-  setFollowMap(true);
+  map.resize();
+  setOverlay('origin', []);
+  startDriving();
   keepScreenOn();
   goTo(spot);
   startTracking();
@@ -384,7 +344,7 @@ function startGuide(spot) {
 function goTo(spot) {
   Object.assign(guide, { spot, route: null, arrived: false });
   selectSpot(spot);
-  routeLayer.clearLayers();
+  drawRoute(null);
   $('guide-zone').hidden = true;
   $('guide-target').textContent = `${spot.street}, ${formatPlaces(spot.places)}`;
   $('guide-remaining').textContent = '';
@@ -420,14 +380,12 @@ function stopGuide(message) {
   guide.wakeLock?.release().catch(() => {});
   guide.wakeLock = null;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
-  routeLayer.remove();
-  arrowMarker?.remove();
-  arrowMarker = null;
+  drawRoute(null);
 
   document.body.classList.remove('guiding');
   $('guide').hidden = true;
   state.userChose = true; // garde sélectionné l'emplacement où l'on s'est arrêté
-  map.invalidateSize();
+  map.resize();
   if (state.follow && state.position) {
     setOrigin(state.position.lat, state.position.lon, true);
   } else {
@@ -435,7 +393,7 @@ function stopGuide(message) {
     if (state.origin) drawOrigin();
     refresh();
   }
-  map.setView([guide.spot.lat, guide.spot.lon], 16);
+  stopDriving(guide.spot);
   if (message) setStatus(message);
 }
 
@@ -454,11 +412,6 @@ $('btn-sound').addEventListener('click', () => {
   $('btn-sound').textContent = guide.sound ? 'Couper le son' : 'Activer le son';
   if (!guide.sound && 'speechSynthesis' in window) speechSynthesis.cancel();
 });
-$('btn-recenter').addEventListener('click', () => {
-  setFollowMap(true);
-  if (state.position) map.setView([state.position.lat, state.position.lon], 17);
-});
-map.on('dragstart', () => { if (guide.active) setFollowMap(false); });
 document.addEventListener('visibilitychange', () => {
   if (guide.active && document.visibilityState === 'visible') keepScreenOn();
 });

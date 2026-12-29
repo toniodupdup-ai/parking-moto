@@ -33,8 +33,6 @@
     --route: #d59bff;
     --zone: #ff8a4c;
   }
-  /* Assombrit le fond de carte pour une lecture de nuit */
-  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.88); }
 }
 
 * { box-sizing: border-box; }
@@ -52,7 +50,7 @@ body {
 }
 
 #map { grid-column: 2; grid-row: 1; min-height: 0; background: var(--line); }
-#map.picking { cursor: crosshair; }
+#map.picking canvas { cursor: crosshair !important; }
 
 .panel {
   grid-column: 1;
@@ -208,7 +206,7 @@ body.guiding #map { grid-column: 1; grid-row: 2; }
 .guide-action { margin-top: 4px; font-size: 1.3rem; font-weight: 600; line-height: 1.2; }
 .guide-street { font-size: 1.1rem; line-height: 1.25; }
 
-.guide-zone, .guide-recenter { grid-column: 1; grid-row: 2; z-index: 1000; justify-self: center; }
+.guide-zone, .guide-recenter, .guide-speed { grid-column: 1; grid-row: 2; z-index: 1000; justify-self: center; }
 .guide-zone {
   align-self: start;
   margin-top: 12px;
@@ -219,17 +217,40 @@ body.guiding #map { grid-column: 1; grid-row: 2; }
   font: 600 1.3rem/1.2 var(--sign);
 }
 .guide-recenter { align-self: end; margin-bottom: 28px; background: var(--ground); }
+.guide-speed {
+  align-self: end;
+  justify-self: start;
+  margin: 0 0 46px 12px; /* au-dessus des sources de la carte */
+  min-width: 76px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ground);
+  color: var(--muted);
+  font: .9rem/1.1 var(--sign);
+  text-align: center;
+}
+.guide-speed span {
+  display: block;
+  color: var(--ink);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+body.guiding .maplibregl-ctrl-top-right { display: none; }
 
 .guide-bottom { grid-row: 3; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
 .guide-target { font: 600 1.15rem/1.25 var(--sign); }
 .guide-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .guide-actions .btn { flex: 1 1 auto; min-height: 56px; font-size: 1.1rem; }
 
-.me-arrow svg {
-  width: 38px;
-  height: 38px;
+.vehicle { width: 54px; height: 54px; pointer-events: none; }
+.vehicle svg {
+  display: block;
+  width: 100%;
+  height: 100%;
   fill: var(--me);
   stroke: #fff;
-  stroke-width: 1.5;
+  stroke-width: 1.6;
   stroke-linejoin: round;
 }

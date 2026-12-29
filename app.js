@@ -26,7 +26,8 @@ const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search';
 const PARIS_INSEE_CODE = '75056';
 const ZONES_PREFERENCE_KEY = 'parking-moto-zones';
 
-const PARIS_CENTER = [48.8566, 2.3422];
+const PARIS_CENTER = [2.3422, 48.8566]; // [longitude, latitude]
+const M_PER_DEG = 111320;                // mètres par degré de latitude
 const LIST_SIZE = 15;
 const OUTSIDE_PARIS_M = 2000; // au-delà, on considère l'utilisateur hors de Paris
 const MIN_MOVE_M = 20;        // évite de recalculer pour le bruit du GPS
@@ -168,69 +169,6 @@ function formatRegime(regime) {
   return 'Vélos et motos';
 }
 
-// ---------- Carte ----------
-
-const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView(PARIS_CENTER, 13);
-L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(map);
-
-const zoneLayer = L.layerGroup();
-const spotLayer = L.layerGroup().addTo(map);
-const markers = new Map(); // emplacement -> point sur la carte
-let originMarker = null;
-
-const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-/** Plus l'emplacement a de places, plus le point est gros ; réduit quand on dézoome. */
-function spotRadius(spot) {
-  const zoomFactor = Math.min(1, Math.max(0.3, (map.getZoom() - 11) / 5));
-  return Math.min(14, 4 + Math.sqrt(spot.places) * 1.4) * zoomFactor;
-}
-
-function spotStyle(spot) {
-  const isSelected = spot === state.selected;
-  return {
-    radius: isSelected ? Math.max(9, spotRadius(spot) + 2) : spotRadius(spot),
-    fillColor: cssColor(isSelected ? '--spot-selected' : '--spot'),
-    fillOpacity: isSelected ? 1 : 0.8,
-    color: cssColor('--ground'),
-    weight: isSelected ? 3 : 1,
-  };
-}
-
-function drawSpots() {
-  spotLayer.clearLayers();
-  markers.clear();
-  for (const spot of state.spots) {
-    const marker = L.circleMarker([spot.lat, spot.lon], { ...spotStyle(spot), bubblingMouseEvents: false });
-    marker.on('click', (event) => {
-      // En mode "Choisir un point", un clic sur un emplacement compte comme un clic sur la carte
-      if (guide.active) return;
-      if (state.picking) searchAround(event.latlng.lat, event.latlng.lng);
-      else chooseSpot(spot);
-    });
-    markers.set(spot, marker);
-    spotLayer.addLayer(marker);
-  }
-}
-
-function restyleSpot(spot) {
-  const marker = markers.get(spot);
-  if (!marker) return;
-  const style = spotStyle(spot);
-  marker.setStyle(style).setRadius(style.radius);
-}
-
-function drawOrigin() {
-  originMarker?.remove();
-  originMarker = L.circleMarker([state.origin.lat, state.origin.lon], {
-    radius: 8, weight: 3, color: '#fff', fillColor: cssColor('--me'), fillOpacity: 1, interactive: false,
-  }).addTo(map);
-}
-
 // ---------- Zones de vigilance ----------
 
 /** zones.json est produit par outils/construire_zones.py. */
@@ -246,28 +184,11 @@ async function loadZones() {
   }
 }
 
-function drawZones() {
-  zoneLayer.clearLayers();
-  if (!state.zones || !state.zonesVisible) return;
-  for (const center of state.zones.centers) {
-    L.circle(center, {
-      radius: state.zones.radius, interactive: false, weight: 1.5,
-      color: cssColor('--zone'), fillColor: cssColor('--zone'), fillOpacity: 0.16,
-    }).addTo(zoneLayer);
-  }
-  zoneLayer.addTo(map).eachLayer((circle) => circle.bringToBack());
-}
-
 // ---------- Sélection et liste ----------
 
 function selectSpot(spot) {
-  const previous = state.selected;
   state.selected = spot;
-  if (previous) restyleSpot(previous);
-  if (spot) {
-    restyleSpot(spot);
-    markers.get(spot)?.bringToFront();
-  }
+  drawSelected();
   renderSelected();
   for (const row of document.querySelectorAll('.row')) {
     row.setAttribute('aria-current', String(row.spot === spot));
@@ -278,10 +199,17 @@ function selectSpot(spot) {
 function chooseSpot(spot) {
   state.userChose = true;
   selectSpot(spot);
-  map.panInside([spot.lat, spot.lon], { padding: [60, 60] });
+  revealPoint(spot.lon, spot.lat);
 }
 
-const distanceTo = (spot) => map.distance([state.origin.lat, state.origin.lon], [spot.lat, spot.lon]);
+/** Distance en mètres entre deux points [lon, lat], précise à l'échelle d'une ville. */
+function metersBetween(a, b) {
+  const dx = (b[0] - a[0]) * M_PER_DEG * Math.cos((a[1] * Math.PI) / 180);
+  const dy = (b[1] - a[1]) * M_PER_DEG;
+  return Math.hypot(dx, dy);
+}
+
+const distanceTo = (spot) => metersBetween([state.origin.lon, state.origin.lat], [spot.lon, spot.lat]);
 
 /** Recalcule les plus proches, puis met à jour la liste et la sélection. */
 function refresh() {
@@ -376,17 +304,31 @@ function stopTracking() {
 
 function onPosition({ coords }) {
   const { latitude: lat, longitude: lon, accuracy, heading } = coords;
-  state.position = { lat, lon, accuracy, heading, at: Date.now() };
+  const previous = state.position;
+  const at = Date.now();
+  let { speed } = coords; // en m/s, absent sur certains appareils : on le déduit alors
+  if (!Number.isFinite(speed)) {
+    const seconds = previous ? (at - previous.at) / 1000 : 0;
+    if (seconds > 0.2 && seconds < 5) {
+      const raw = metersBetween([previous.lon, previous.lat], [lon, lat]) / seconds;
+      speed = previous.speed + (raw - previous.speed) * 0.35; // lissé : l'écart du GPS fait sauter la valeur
+    } else {
+      speed = previous && seconds <= 0.2 ? previous.speed : 0;
+    }
+  }
+  state.position = {
+    lat, lon, accuracy, speed, at, heading: Number.isFinite(heading) ? heading : null,
+  };
   if (guide.active) {
     onGuidePosition();
     return;
   }
   if (!state.follow) return;
   const moved = state.centerNext || !state.origin
-    || map.distance([state.origin.lat, state.origin.lon], [lat, lon]) > MIN_MOVE_M;
+    || metersBetween([state.origin.lon, state.origin.lat], [lon, lat]) > MIN_MOVE_M;
   if (!moved) return;
   // On centre la carte une seule fois, pour ne pas gêner l'utilisateur qui l'explore
-  if (state.centerNext) map.setView([lat, lon], 16);
+  if (state.centerNext) showPoint(lon, lat, 15);
   state.centerNext = false;
   setOrigin(lat, lon, true);
 }
@@ -422,7 +364,7 @@ function searchAround(lat, lon, label = '') {
   stopTracking();
   Object.assign(state, { userChose: false, follow: false });
   setOrigin(lat, lon, false, label);
-  map.setView([lat, lon], Math.max(map.getZoom(), 16));
+  showPoint(lon, lat, Math.max(map.getZoom(), 15));
 }
 
 function setPicking(active) {
@@ -514,18 +456,7 @@ $('zones-visible').addEventListener('change', (event) => {
   } catch { /* stockage désactivé : le choix vaut pour cette visite */ }
   drawZones();
 });
-map.on('click', (event) => {
-  if (state.picking) searchAround(event.latlng.lat, event.latlng.lng);
-});
-map.on('zoomend', () => state.spots.forEach(restyleSpot));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  drawZones();
-  state.spots.forEach(restyleSpot);
-  if (guide.route) drawRoute();
-  if (state.origin && !guide.active) drawOrigin();
-});
-
-// Lancé une fois guidage.js chargé, car les deux fichiers s'appellent l'un l'autre
+// Lancé une fois tous les fichiers chargés, car ils s'appellent les uns les autres
 window.addEventListener('DOMContentLoaded', () => {
   loadZones();
   loadSpots();
