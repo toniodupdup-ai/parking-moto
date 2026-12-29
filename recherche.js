@@ -118,6 +118,7 @@ function closeSearch() {
   $('query').value = '';
   $('query').blur(); // referme le clavier du téléphone
   $('btn-cancel').hidden = true;
+  setFavoriteToSet(null);
   showResults(null);
   setSheetSize('open');
 }
@@ -201,7 +202,12 @@ $('btn-clear-recents').addEventListener('click', () => {
 
 /** Lieu choisi dans la recherche ou les récents. */
 function choosePlace(place) {
+  const favorite = favoriteToSet; // closeSearch l'oublie
   closeSearch();
+  if (favorite) {
+    saveFavorite(favorite, place);
+    return;
+  }
   addRecent(place);
   openPlace(place);
   showPoint(place.lon, place.lat, place.kind === 'city' ? 12.5 : 16);
@@ -246,4 +252,4 @@ for (const type of ['pointerenter', 'pointerdown']) {
     if (state.position && state.place) fetchRoute(state.position, state.place).catch(() => { /* signalé au clic */ });
   });
 }
-$('btn-park-there').addEventListener('click', () => openParking(state.place));
+$('btn-park-there').addEventListener('click', () => openNearby('parking', state.place));

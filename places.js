@@ -1,5 +1,6 @@
 /*
- * Places moto : les 5 plus proches d'un point, à Paris.
+ * Places moto de Paris : téléchargement, mise en forme et tri par distance.
+ * L'affichage des 5 plus proches est dans proches.js.
  *
  * On télécharge une fois tous les emplacements (environ 6 300) après l'affichage de la carte, puis
  * les distances sont calculées dans le navigateur : la position n'est pas envoyée à Paris Data.
@@ -17,7 +18,6 @@ const DATASET_FIELDS = 'regpar,plarel,numvoie,compnumvoie,typevoie,nomvoie,arron
 const SPOTS_KEY = 'parking-moto-v2';
 const OLD_SPOTS_KEY = 'parking-moto-v1'; // cache de l'ancienne version, supprimé au premier usage
 const SPOTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const NEAREST_COUNT = 5;
 const OUTSIDE_PARIS_M = 2000; // au-delà, on considère le point hors de Paris
 
 const STREET_TYPES = {
@@ -26,10 +26,6 @@ const STREET_TYPES = {
   VOI: 'Voie',
 };
 const SMALL_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'au', 'aux', 'à', 'en', 'sur']);
-
-// Recherche en cours : { around, start, choices: [{ place, distance }] }.
-// around = null : autour de moi, et start = la position utilisée.
-const parking = { around: null, start: null, choices: [] };
 
 // ---------- Données ----------
 
@@ -129,96 +125,19 @@ function nearestSpots(point, count, except = new Set()) {
     .slice(0, count);
 }
 
-// ---------- Choix parmi les 5 plus proches ----------
-
-/** Propose les places autour d'un lieu, ou autour de la position si around est null. */
-async function openParking(around = null) {
-  Object.assign(parking, { around, start: null, choices: [] });
-  if (!guide.active) {
-    resetMap();
-    setFollowMe(false);
-    if (around) {
-      state.place = around; // pour revenir à sa fiche en fermant
-      setTargetPin(around);
-    }
-  }
-  $('parking-around').textContent = around ? `Autour de : ${around.name}` : 'Autour de toi';
-  $('parking-list').replaceChildren();
-  $('parking-note').hidden = true;
-  setParkingStatus(state.spots.length || store.get(SPOTS_KEY)
-    ? 'Recherche des places…' : 'Premier chargement des places de Paris, une quinzaine de secondes au plus…');
-  showView('parking');
-
-  try {
-    const [center] = await Promise.all([around || ensurePosition(), loadSpots()]);
-    if (parking.around !== around || document.body.dataset.view !== 'parking') return;
-    parking.start = lonLat(center);
-    showChoices(nearestSpots(parking.start, NEAREST_COUNT), center);
-  } catch (error) {
-    console.error(error);
-    setParkingStatus(/Localisation|Position|navigateur/.test(error.message)
-      ? `${error.message} Tu peux aussi chercher un lieu, puis toucher « Places moto à côté ».`
-      : 'Impossible de charger les places. Vérifie ta connexion, puis réessaie.');
-  }
-}
-
-/** Appelée à chaque position : si l'on est en fait ailleurs, on refait la liste. */
-function checkParkingStart(position) {
-  if (document.body.dataset.view !== 'parking' || parking.around || !parking.start) return;
-  if (metersBetween(parking.start, lonLat(position)) <= START_MOVED_M) return;
-  parking.start = lonLat(position);
-  showChoices(nearestSpots(parking.start, NEAREST_COUNT), position);
-}
-
-function setParkingStatus(message) {
-  $('parking-status').textContent = message;
-  $('parking-status').hidden = !message;
-}
-
-function showChoices(choices, center) {
-  if (choices[0].distance > OUTSIDE_PARIS_M) {
-    setParkingStatus('Aucune place connue par ici : les données couvrent seulement Paris.');
-    return;
-  }
-  parking.choices = choices;
-  setParkingStatus('');
-  $('parking-note').hidden = false;
-  if (!guide.active) drawMe();
-  $('parking-list').replaceChildren(...choices.map(({ place, distance }, index) => {
-    const badge = document.createElement('span');
-    badge.className = 'badge badge-number';
-    badge.textContent = index + 1;
-    return renderRow({
-      badge, title: place.name, detail: `${formatPlaces(place.spot.places)}, ${place.spot.regime}`,
-      aside: formatDistance(distance), onClick: () => chooseSpot(place),
-    });
-  }));
-  setSpotPins(choices, chooseSpot);
-  // Le panneau vient de grandir : on cadre une fois sa nouvelle taille connue
-  requestAnimationFrame(() => showAll([lonLat(center), ...choices.map(({ place }) => lonLat(place))]));
-}
-
-/** Place choisie dans la liste ou sur la carte : aperçu du trajet, ou nouveau cap si l'on roule déjà. */
-function chooseSpot(place) {
-  setSpotPins([]);
-  if (guide.active) {
-    goTo(place);
-    resumeFollow();
-  } else {
-    previewRoute(place);
-  }
-}
-
-function closeParking() {
-  setSpotPins([]);
-  if (guide.active) {
-    showView('nav');
-    resumeFollow();
-  } else if (parking.around) {
-    openPlace(parking.around);
-  } else {
-    closePlace();
-  }
-}
-
-$('btn-nearest').addEventListener('click', () => openParking(null));
+NEARBY.parking = {
+  title: 'Places les plus proches',
+  note: 'Distances à vol d\'oiseau. La Ville de Paris ne dit pas si une place est libre.',
+  empty: 'Aucune place connue par ici : les données couvrent seulement Paris.',
+  failed: 'Impossible de charger les places. Vérifie ta connexion, puis réessaie.',
+  loading: () => (state.spots.length || store.get(SPOTS_KEY)
+    ? 'Recherche des places…' : 'Premier chargement des places de Paris, une quinzaine de secondes au plus…'),
+  async find(point) {
+    await loadSpots();
+    const choices = nearestSpots(point, NEAREST_COUNT);
+    return choices[0].distance > OUTSIDE_PARIS_M ? [] : choices;
+  },
+  row: ({ place, distance }) => ({
+    detail: `${formatPlaces(place.spot.places)}, ${place.spot.regime}`, aside: formatDistance(distance),
+  }),
+};

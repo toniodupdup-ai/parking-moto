@@ -5,8 +5,12 @@
  *   fond.js        dessin du fond de carte
  *   carte.js       carte, calques et gestes
  *   recherche.js   recherche de lieux, fiche d'un lieu, récents
- *   places.js      places moto les plus proches (Paris)
+ *   favoris.js     adresses Maison et Travail
+ *   proches.js     les 5 plus proches : liste, pastilles et choix
+ *   places.js      places moto de Paris
+ *   stations.js    stations-service et prix des carburants
  *   itineraire.js  calcul et aperçu d'un itinéraire
+ *   pluie.js       pluie prévue sur le trajet
  *   conduite.js    caméra qui suit la moto
  *   guidage.js     consignes, annonces et alertes pendant le trajet
  */
@@ -85,8 +89,8 @@ const store = {
   },
 };
 
-/** Ligne cliquable d'une liste : pastille, titre, détail et distance. */
-function renderRow({ badge, title, detail, aside, onClick }) {
+/** Ligne cliquable d'une liste : pastille, titre, détail et valeur à droite (en vert si best). */
+function renderRow({ badge, title, detail, aside, best = false, onClick }) {
   const item = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
@@ -100,7 +104,7 @@ function renderRow({ badge, title, detail, aside, onClick }) {
   const label = document.createElement('span');
   label.className = 'row-text';
   label.append(text('row-title', title), text('row-detail', detail || ''));
-  button.append(badge, label, text('row-aside', aside || ''));
+  button.append(badge, label, text(best ? 'row-aside best' : 'row-aside', aside || ''));
   button.addEventListener('click', onClick);
   item.append(button);
   return item;
@@ -127,7 +131,7 @@ function toast(message) {
 
 // ---------- Panneau ----------
 
-/** Affiche une vue du panneau : home, place, parking, route, nav ou options. */
+/** Affiche une vue du panneau : home, place, nearby, route, nav ou options. */
 function showView(name) {
   document.body.dataset.view = name;
   for (const view of document.querySelectorAll('.view')) view.hidden = view.dataset.name !== name;
@@ -141,7 +145,7 @@ function setSheetSize(size) {
 
 const CLOSE_VIEW = {
   place: () => closePlace(),
-  parking: () => closeParking(),
+  nearby: () => closeNearby(),
   route: () => closeRoute(),
   options: () => showView(guide.active ? 'nav' : 'home'),
 };
@@ -257,7 +261,7 @@ function onPosition({ coords }) {
   }
   drawMe();
   checkPreviewStart(state.position);
-  checkParkingStart(state.position);
+  checkNearbyStart(state.position);
   if (state.followMe) showPoint(lon, lat, map.getZoom());
 }
 

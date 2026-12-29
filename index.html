@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
         integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
   <!-- ?v= : à augmenter à chaque publication, pour que les navigateurs ne gardent pas l'ancien fichier -->
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-view="home">
   <div id="map" role="region" aria-label="Carte"></div>
@@ -75,11 +75,24 @@
       <div class="view-body">
         <ul id="results" class="rows" hidden></ul>
         <div id="home-content">
-          <button id="btn-nearest" class="feature" type="button">
-            <span class="feature-icon" aria-hidden="true">P</span>
-            <span><strong>Places moto les plus proches</strong><small>Les 5 plus proches de toi, à Paris</small></span>
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-          </button>
+          <div class="tiles">
+            <button id="favorite-home" class="tile" type="button">
+              <span class="tile-icon home" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11.500 12 4.500l8 7M6.500 10v9.500h11V10M10.200 19.500v-5h3.600v5"/></svg></span>
+              <span><strong>Maison</strong><small></small></span>
+            </button>
+            <button id="favorite-work" class="tile" type="button">
+              <span class="tile-icon work" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.500h16v11H4zM9 8.500V6a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 6v2.500M4 13.500h16"/></svg></span>
+              <span><strong>Travail</strong><small></small></span>
+            </button>
+            <button id="btn-nearest" class="tile tile-main" type="button" aria-label="Places moto les plus proches">
+              <span class="tile-icon" aria-hidden="true">P</span>
+              <span><strong>Places</strong><small>Moto, à Paris</small></span>
+            </button>
+            <button id="btn-stations" class="tile tile-main" type="button" aria-label="Stations-service les plus proches">
+              <span class="tile-icon fuel" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 20V6a1.500 1.500 0 0 1 1.500-1.500h5A1.500 1.500 0 0 1 14 6v14M4.500 20h11M6 11h8M14 12h1.400a1.500 1.500 0 0 1 1.500 1.500V16a1.300 1.300 0 0 0 2.600 0V9.500L17 7"/></svg></span>
+              <span><strong>Stations</strong><small>Prix essence</small></span>
+            </button>
+          </div>
           <section id="recents" hidden>
             <div class="section-head"><h2>Récents</h2><button id="btn-clear-recents" class="link" type="button">Effacer</button></div>
             <ul id="recents-list" class="rows"></ul>
@@ -107,15 +120,16 @@
       </div>
     </section>
 
-    <section class="view" data-name="parking" hidden>
+    <section class="view" data-name="nearby" hidden>
       <header class="view-head">
-        <div><h2 class="title">Places les plus proches</h2><p id="parking-around" class="subtitle"></p></div>
+        <div><h2 id="nearby-title" class="title"></h2><p id="nearby-around" class="subtitle"></p></div>
         <button class="close" type="button" data-close aria-label="Fermer"></button>
       </header>
       <div class="view-body">
-        <p id="parking-status" class="empty" role="status" hidden></p>
-        <ol id="parking-list" class="rows"></ol>
-        <p id="parking-note" class="fine">Distances à vol d'oiseau. La Ville de Paris ne dit pas si une place est libre.</p>
+        <div id="fuel-types" class="chips" role="group" aria-label="Carburant" hidden></div>
+        <p id="nearby-status" class="empty" role="status" hidden></p>
+        <ol id="nearby-list" class="rows"></ol>
+        <p id="nearby-note" class="fine"></p>
       </div>
     </section>
 
@@ -129,7 +143,15 @@
           <div><p id="route-duration" class="route-duration" role="status"></p><p id="route-info" class="subtitle"></p></div>
           <button id="btn-start" class="btn btn-go" type="button">Démarrer</button>
         </div>
-        <p class="fine">Itinéraire voiture de l'IGN, sans trafic en direct.</p>
+        <p id="route-rain" class="rain" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15a4 4 0 0 1-.3-8 5.500 5.500 0 0 1 10.500 1.200A3.500 3.500 0 0 1 17 15M9 17.500 8 20M13 17.500 12 20M17 17.500 16 20"/></svg>
+          <span id="route-rain-text"></span>
+        </p>
+        <p id="route-favorite" class="favorite-actions" hidden>
+          <button id="btn-change-favorite" class="link" type="button">Changer l'adresse</button>
+          <button id="btn-remove-favorite" class="link" type="button">Supprimer</button>
+        </p>
+        <p class="fine">Itinéraire voiture de l'IGN, sans trafic en direct. Pluie : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>.</p>
       </div>
     </section>
 
@@ -159,20 +181,24 @@
           <input id="zones-visible" type="checkbox" role="switch">
         </label>
         <p class="fine"><a href="https://radars.securite-routiere.gouv.fr/" target="_blank" rel="noopener noreferrer">Carte officielle des radars</a>, à consulter avant de partir.</p>
-        <p class="fine">Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> avec OpenFreeMap et <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a>, IGN, ministère de l'Intérieur.</p>
+        <p class="fine">Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> avec OpenFreeMap et <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a>, IGN, ministère de l'Intérieur, <a href="https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/" target="_blank" rel="noopener noreferrer">prix des carburants</a> (DGCCRF, Licence Ouverte), <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</p>
       </div>
     </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
           integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin=""></script>
-  <script src="app.js?v=5"></script>
-  <script src="fond.js?v=5"></script>
-  <script src="carte.js?v=5"></script>
-  <script src="recherche.js?v=5"></script>
-  <script src="places.js?v=5"></script>
-  <script src="itineraire.js?v=5"></script>
-  <script src="conduite.js?v=5"></script>
-  <script src="guidage.js?v=5"></script>
+  <script src="app.js?v=6"></script>
+  <script src="fond.js?v=6"></script>
+  <script src="carte.js?v=6"></script>
+  <script src="recherche.js?v=6"></script>
+  <script src="favoris.js?v=6"></script>
+  <script src="proches.js?v=6"></script>
+  <script src="places.js?v=6"></script>
+  <script src="stations.js?v=6"></script>
+  <script src="itineraire.js?v=6"></script>
+  <script src="pluie.js?v=6"></script>
+  <script src="conduite.js?v=6"></script>
+  <script src="guidage.js?v=6"></script>
 </body>
 </html>

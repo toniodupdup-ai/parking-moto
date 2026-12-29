@@ -241,7 +241,7 @@ function renderNavButton() {
   $('nav-target').textContent = arrived && target.spot
     ? 'Si c\'est plein, je te guide vers la place suivante.' : `Vers ${target.name}`;
   $('btn-nav-parking').textContent = target.spot ? 'C\'est plein, place suivante' : 'Places moto à l\'arrivée';
-  $('btn-nav-parking').hidden = !target.spot && !isInParis(target);
+  $('btn-nav-parking').hidden = !target.spot && (target.kind === 'fuel' || !isInParis(target));
 }
 
 function setSound(on) {
@@ -327,7 +327,7 @@ $('btn-nav-parking').addEventListener('click', () => {
     goToNextSpot();
   } else {
     holdFollow(); // la carte reste sur les places proposées jusqu'au choix
-    openParking(guide.target);
+    openNearby('parking', guide.target);
   }
 });
 $('btn-overview').addEventListener('click', () => {

@@ -194,6 +194,8 @@ function previewRoute(target) {
   $('route-info').textContent = '';
   $('btn-start').textContent = 'Démarrer';
   $('btn-start').disabled = true;
+  $('route-favorite').hidden = !target.favorite;
+  renderRain('');
   showView('route');
   computePreview();
 }
@@ -214,6 +216,7 @@ async function computePreview() {
     $('route-info').textContent = `${formatDistance(route.total)} · arrivée ${formatArrival(route.duration)}`;
     showAll(route.coords);
     preloadStart(route);
+    showRain(route);
   } catch (error) {
     if (id !== preview.id) return;
     console.error(error);
@@ -247,7 +250,7 @@ function preloadStart(route) {
 function closeRoute() {
   preview.id += 1; // ignore un calcul encore en cours
   drawRoute(null);
-  if (preview.from === 'parking') openParking(parking.around);
+  if (preview.from === 'nearby') openNearby(nearby.kind, nearby.around);
   else if (preview.from === 'place') openPlace(preview.target);
   else closePlace();
 }

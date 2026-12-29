@@ -11,6 +11,7 @@
   --blue-text: #0062d6;
   --red: #e5342b;
   --green: #1f9d49;
+  --best: #16803a;
   --shadow: 0 1px 2px rgb(0 0 0 / .1), 0 8px 28px rgb(0 0 0 / .16);
   /* Lues aussi par carte.js pour dessiner sur la carte */
   --me: #0a7aff;
@@ -39,6 +40,7 @@
     --blue-soft: rgb(43 140 255 / .22);
     --blue-text: #7ab6ff;
     --red: #ef4a41;
+    --best: #4fd07c;
     --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 28px rgb(0 0 0 / .45);
     --me: #2b8cff;
     --route: #3d97ff;
@@ -131,29 +133,33 @@ body { margin: 0; color: var(--ink); font: 16px/1.35 var(--font); }
 }
 .search input::placeholder { color: var(--muted); opacity: 1; }
 
-.feature {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 18px;
-  background: var(--blue-soft);
-  text-align: left;
-}
-.feature:active { filter: brightness(.94); }
-.feature > span:nth-child(2) { flex: 1; }
-.feature strong { display: block; font-weight: 650; line-height: 1.25; }
-.feature small { color: var(--muted); font-size: .87rem; }
-.feature-icon, .mini-p {
+/* Raccourcis de l'accueil, deux par ligne */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 11px 10px; border-radius: 18px; background: var(--field); text-align: left; }
+.tile:active { filter: brightness(.94); }
+.tile > span:last-child { min-width: 0; }
+.tile strong { display: block; font-weight: 650; line-height: 1.25; }
+.tile small { display: block; overflow: hidden; color: var(--muted); font-size: .84rem; white-space: nowrap; text-overflow: ellipsis; }
+.tile-main { background: var(--blue-soft); }
+.tile-icon svg { width: 22px; height: 22px; }
+.choosing-favorite .tiles { display: none; }
+
+/* Choix du carburant */
+.chips { display: flex; gap: 8px; padding-bottom: 6px; }
+.chip { flex: 1 1 auto; min-height: 44px; padding: 0 8px; border-radius: 14px; background: var(--field); font-weight: 600; font-size: .95rem; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--blue); color: #fff; }
+
+.tile-icon, .mini-p {
   display: grid;
   place-items: center;
   background: var(--blue);
   color: #fff;
   font: 700 1.35rem/1 var(--display);
 }
-.feature-icon { width: 42px; height: 42px; border-radius: 12px; }
-.chevron { width: 18px; height: 18px; color: var(--muted); }
+.tile-icon { flex: none; width: 38px; height: 38px; border-radius: 11px; }
+.tile-icon.home { background: #f08a24; }
+.tile-icon.work { background: #8a63d2; }
+.tile-icon.fuel { background: #1f9d49; }
 
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
 .section-head h2 { font: 700 1.05rem/1.2 var(--display); }
@@ -169,6 +175,8 @@ body { margin: 0; color: var(--ink); font: 16px/1.35 var(--font); }
 .row-title { display: block; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .row-detail { display: block; color: var(--muted); font-size: .88rem; line-height: 1.3; }
 .row-aside { color: var(--muted); font-size: .92rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.row-aside.best { color: var(--best); font-weight: 700; }
 
 /* Boutons */
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -198,6 +206,12 @@ body { margin: 0; color: var(--ink); font: 16px/1.35 var(--font); }
 
 .route-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border-radius: 18px; background: var(--field); }
 .route-duration { font: 700 1.65rem/1.1 var(--display); letter-spacing: -.02em; }
+.rain { min-height: 24px; display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: .96rem; }
+.rain svg { flex: none; width: 21px; height: 21px; margin-top: 1px; color: var(--muted); }
+.rain.wet { font-weight: 600; }
+.rain.wet svg { color: var(--blue); }
+.rain:has(span:empty) svg { visibility: hidden; }
+.favorite-actions { display: flex; gap: 18px; margin-top: 4px; }
 
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
 .switch strong { display: block; font-weight: 600; }
@@ -319,7 +333,7 @@ body.guiding .tools { top: calc(var(--top) + var(--banner-height) + 10px); }
 }
 
 /* Choix d'une place en roulant : on libère la carte pour voir les pastilles */
-body.guiding[data-view="parking"] :is(.speed, .recenter, .tools, .zone-alert, .next-turn) { display: none; }
+body.guiding[data-view="nearby"] :is(.speed, .recenter, .tools, .zone-alert, .next-turn) { display: none; }
 
 /* ---------- Repères sur la carte ---------- */
 
@@ -368,7 +382,7 @@ body.guiding[data-view="parking"] :is(.speed, .recenter, .tools, .zone-alert, .n
   .maplibregl-ctrl-bottom-right { bottom: 0; }
   .maplibregl-ctrl-group { display: block; }
   .row:hover, .tool:hover { background-color: var(--press); }
-  .btn:hover:not(:disabled), .feature:hover { filter: brightness(1.06); }
+  .btn:hover:not(:disabled), .tile:hover, .chip:hover { filter: brightness(1.06); }
 }
 
 @media (prefers-reduced-motion: reduce) {

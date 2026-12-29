@@ -242,7 +242,7 @@ function holdFollow() {
 function pauseFollow() {
   if (!guide.active) return;
   setFollow(false); // sans toucher à la marge : cela interromprait le geste
-  if (document.body.dataset.view === 'parking') return; // on attend le choix d'une place
+  if (document.body.dataset.view === 'nearby') return; // on attend le choix d'une place
   drive.resumeTimer = setTimeout(resumeFollow, FREE_LOOK_MS);
 }
 
