@@ -18,6 +18,11 @@
   <main class="panel">
     <header class="panel-head">
       <h1>Parking moto Paris</h1>
+      <form id="search" class="search" role="search">
+        <label for="address">Se garer près de</label>
+        <input id="address" type="search" placeholder="Une adresse à Paris" autocomplete="off" enterkeyhint="search">
+        <ul id="suggestions" class="list" hidden></ul>
+      </form>
       <div class="actions">
         <button id="btn-locate" class="btn btn-main" type="button">Autour de moi</button>
         <button id="btn-pick" class="btn" type="button" aria-pressed="false">Choisir un point</button>
@@ -38,7 +43,11 @@
         <div><dt>Régime</dt><dd id="sel-regime"></dd></div>
       </dl>
       <p id="sel-note" class="note"></p>
-      <a id="sel-go" class="btn btn-main btn-go" target="_blank" rel="noopener noreferrer">Y aller</a>
+      <button id="sel-go" class="btn btn-main btn-go" type="button">Y aller</button>
+      <p class="note">Ou ouvrir dans
+        <a id="sel-waze" target="_blank" rel="noopener noreferrer">Waze</a> ou
+        <a id="sel-maps" target="_blank" rel="noopener noreferrer">Google Maps</a>
+      </p>
     </section>
 
     <section id="nearby" hidden>
@@ -46,14 +55,48 @@
       <ol id="list" class="list"></ol>
     </section>
 
+    <section aria-label="Zones de vigilance">
+      <label class="switch">
+        <input id="zones-visible" type="checkbox">
+        <span class="zone-key" aria-hidden="true"></span>
+        Zones de vigilance
+      </label>
+      <p class="note">Secteurs de 500 m où redoubler d'attention : accidents de deux-roues, vitesse surveillée. Une alerte sonne pendant le guidage.</p>
+      <p class="note"><a href="https://radars.securite-routiere.gouv.fr/" target="_blank" rel="noopener noreferrer">Carte officielle des radars</a>, à consulter avant de partir.</p>
+    </section>
+
     <footer class="foot">
       Emplacements recensés par la Ville de Paris, sans disponibilité en temps réel. Distances à vol d'oiseau.
-      Source : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL).
+      Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), IGN, ministère de l'Intérieur.
     </footer>
   </main>
+
+  <!-- Affiché à la place du panneau pendant le guidage -->
+  <section id="guide" class="guide" aria-label="Guidage" hidden>
+    <div class="guide-top plaque">
+      <svg id="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><path id="guide-icon-path" fill-rule="evenodd"/></svg>
+      <div>
+        <p id="guide-distance" class="guide-distance"></p>
+        <p id="guide-action" class="guide-action"></p>
+        <p id="guide-street" class="guide-street"></p>
+      </div>
+    </div>
+    <p id="guide-zone" class="guide-zone" role="status" hidden>Zone de vigilance</p>
+    <button id="btn-recenter" class="btn guide-recenter" type="button" hidden>Recentrer</button>
+    <div class="guide-bottom">
+      <p id="guide-target" class="guide-target"></p>
+      <p id="guide-remaining" class="note"></p>
+      <div class="guide-actions">
+        <button id="btn-full" class="btn btn-main" type="button">C'est plein</button>
+        <button id="btn-sound" class="btn" type="button">Couper le son</button>
+        <button id="btn-stop" class="btn" type="button">Arrêter</button>
+      </div>
+    </div>
+  </section>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>
+  <script src="guidage.js"></script>
 </body>
 </html>

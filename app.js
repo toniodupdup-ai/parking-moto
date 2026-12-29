@@ -3,7 +3,8 @@
  *
  * Principe : on télécharge une fois tous les emplacements moto de Paris
  * (environ 6 300), puis les distances sont calculées dans le navigateur.
- * La position de l'utilisateur n'est donc transmise à aucun service de données.
+ * Tant qu'aucun guidage n'est lancé, la position n'est transmise à aucun service
+ * de données. Le guidage (guidage.js) l'envoie à l'IGN pour calculer l'itinéraire.
  */
 'use strict';
 
@@ -21,14 +22,19 @@ const DATASET_FIELDS = 'regpar,plarel,numvoie,compnumvoie,typevoie,nomvoie,arron
 const CACHE_KEY = 'parking-moto-v1';
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search';
+const PARIS_INSEE_CODE = '75056';
+const ZONES_PREFERENCE_KEY = 'parking-moto-zones';
+
 const PARIS_CENTER = [48.8566, 2.3422];
 const LIST_SIZE = 15;
 const OUTSIDE_PARIS_M = 2000; // au-delà, on considère l'utilisateur hors de Paris
 const MIN_MOVE_M = 20;        // évite de recalculer pour le bruit du GPS
 
 const STREET_TYPES = {
-  AV: 'Avenue', BD: 'Boulevard', PL: 'Place', QU: 'Quai', VLA: 'Villa', PAS: 'Passage',
+  R: 'Rue', AV: 'Avenue', BD: 'Boulevard', PL: 'Place', QU: 'Quai', VLA: 'Villa', PAS: 'Passage',
   ALL: 'Allée', SQ: 'Square', RTE: 'Route', CRS: 'Cours', IMP: 'Impasse', CITE: 'Cité',
+  VOI: 'Voie',
 };
 const SMALL_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'au', 'aux', 'à', 'en', 'sur']);
 
@@ -36,11 +42,16 @@ const SMALL_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'au', '
 
 const state = {
   spots: [],
-  origin: null,        // { lat, lon, live } : point autour duquel on cherche
+  origin: null,        // { lat, lon, live, label } : point autour duquel on cherche
+  position: null,      // dernière position GPS connue
+  follow: false,       // vrai si la recherche suit le GPS ("Autour de moi")
+  centerNext: false,   // vrai s'il faut centrer la carte à la prochaine position
   selected: null,
   userChose: false,    // vrai si l'utilisateur a choisi un emplacement lui-même
   watchId: null,       // suivi GPS en cours
   picking: false,      // vrai pendant "Choisir un point"
+  zones: null,         // { radius, centers } : zones de vigilance
+  zonesVisible: true,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -57,6 +68,7 @@ function formatStreet(type, name) {
   return words.map((word, i) => {
     if (i === 0 && expanded) return expanded;
     if (i > 0 && SMALL_WORDS.has(word)) return word;
+    if (i > 0 && /^(i{2,3}|iv|vi{1,3}|ix|x[iv]+)$/.test(word)) return word.toUpperCase(); // Henri IV
     // Majuscule au début et après un tiret ou une apostrophe, sauf pour "d'" et "l'"
     return word.replace(/(^|[-'])(\p{L})/gu, (_, sep, c) => sep + c.toUpperCase())
       .replace(/^([DL])'/, (m) => (i > 0 ? m.toLowerCase() : m));
@@ -165,6 +177,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
 
+const zoneLayer = L.layerGroup();
 const spotLayer = L.layerGroup().addTo(map);
 const markers = new Map(); // emplacement -> point sur la carte
 let originMarker = null;
@@ -195,7 +208,8 @@ function drawSpots() {
     const marker = L.circleMarker([spot.lat, spot.lon], { ...spotStyle(spot), bubblingMouseEvents: false });
     marker.on('click', (event) => {
       // En mode "Choisir un point", un clic sur un emplacement compte comme un clic sur la carte
-      if (state.picking) pickPoint(event.latlng);
+      if (guide.active) return;
+      if (state.picking) searchAround(event.latlng.lat, event.latlng.lng);
       else chooseSpot(spot);
     });
     markers.set(spot, marker);
@@ -215,6 +229,33 @@ function drawOrigin() {
   originMarker = L.circleMarker([state.origin.lat, state.origin.lon], {
     radius: 8, weight: 3, color: '#fff', fillColor: cssColor('--me'), fillOpacity: 1, interactive: false,
   }).addTo(map);
+}
+
+// ---------- Zones de vigilance ----------
+
+/** zones.json est produit par outils/construire_zones.py. */
+async function loadZones() {
+  try {
+    const response = await fetch('zones.json');
+    if (!response.ok) throw new Error(`zones.json : ${response.status}`);
+    const data = await response.json();
+    state.zones = { radius: data.rayon_m, centers: data.zones };
+    drawZones();
+  } catch (error) {
+    console.error(error); // l'app reste utilisable sans les zones
+  }
+}
+
+function drawZones() {
+  zoneLayer.clearLayers();
+  if (!state.zones || !state.zonesVisible) return;
+  for (const center of state.zones.centers) {
+    L.circle(center, {
+      radius: state.zones.radius, interactive: false, weight: 1.5,
+      color: cssColor('--zone'), fillColor: cssColor('--zone'), fillOpacity: 0.16,
+    }).addTo(zoneLayer);
+  }
+  zoneLayer.addTo(map).eachLayer((circle) => circle.bringToBack());
 }
 
 // ---------- Sélection et liste ----------
@@ -259,7 +300,9 @@ function refresh() {
   if (nearest[0].distance > OUTSIDE_PARIS_M) {
     setStatus('Ce point semble hors de Paris. Les données couvrent seulement Paris.');
   } else {
-    setStatus(state.origin.live ? 'Recherche autour de ta position.' : 'Recherche autour du point choisi.');
+    const { live, label } = state.origin;
+    if (live) setStatus('Recherche autour de ta position.');
+    else setStatus(label ? `Recherche près de : ${label}.` : 'Recherche autour du point choisi.');
   }
 
   selectSpot(state.userChose && state.selected ? state.selected : nearest[0].spot);
@@ -303,19 +346,27 @@ function renderSelected() {
   if (spot.surveyYear > 2000) notes.push(`Relevé sur place en ${spot.surveyYear}.`);
   $('sel-note').textContent = notes.join(' ');
 
-  // Seule la destination est transmise ; Google Maps utilise sa propre géolocalisation.
-  const params = new URLSearchParams({
-    api: '1', destination: `${spot.lat},${spot.lon}`, travelmode: 'driving',
-  });
-  $('sel-go').href = `https://www.google.com/maps/dir/?${params}`;
+  // Seule la destination est transmise ; ces apps utilisent leur propre géolocalisation.
+  const destination = `${spot.lat},${spot.lon}`;
+  $('sel-waze').href = `https://waze.com/ul?${new URLSearchParams({ ll: destination, navigate: 'yes' })}`;
+  $('sel-maps').href = `https://www.google.com/maps/dir/?${new URLSearchParams({
+    api: '1', destination, travelmode: 'driving',
+  })}`;
 }
 
 // ---------- Position ----------
 
-function setOrigin(lat, lon, live) {
-  state.origin = { lat, lon, live };
+function setOrigin(lat, lon, live, label = '') {
+  state.origin = { lat, lon, live, label };
   drawOrigin();
   refresh();
+}
+
+function startTracking() {
+  if (state.watchId !== null) return;
+  state.watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+    enableHighAccuracy: true, timeout: 20000, maximumAge: 1000,
+  });
 }
 
 function stopTracking() {
@@ -323,34 +374,55 @@ function stopTracking() {
   state.watchId = null;
 }
 
-/** Démarre le suivi GPS : la liste se met à jour pendant le déplacement. */
+function onPosition({ coords }) {
+  const { latitude: lat, longitude: lon, accuracy, heading } = coords;
+  state.position = { lat, lon, accuracy, heading, at: Date.now() };
+  if (guide.active) {
+    onGuidePosition();
+    return;
+  }
+  if (!state.follow) return;
+  const moved = state.centerNext || !state.origin
+    || map.distance([state.origin.lat, state.origin.lon], [lat, lon]) > MIN_MOVE_M;
+  if (!moved) return;
+  // On centre la carte une seule fois, pour ne pas gêner l'utilisateur qui l'explore
+  if (state.centerNext) map.setView([lat, lon], 16);
+  state.centerNext = false;
+  setOrigin(lat, lon, true);
+}
+
+function onPositionError(error) {
+  const denied = error.code === error.PERMISSION_DENIED;
+  if (state.position && !denied) return; // perte de signal passagère
+  stopTracking();
+  state.follow = false;
+  const message = denied
+    ? 'Localisation refusée. Autorise-la dans le navigateur, ou cherche une adresse.'
+    : 'Position introuvable. Réessaie, ou cherche une adresse.';
+  if (guide.active) stopGuide(message);
+  else setStatus(message);
+}
+
+/** "Autour de moi" : la liste suit le GPS et se met à jour pendant le déplacement. */
 function locate() {
   setPicking(false);
   if (!navigator.geolocation) {
-    setStatus('Ce navigateur ne permet pas la géolocalisation. Utilise « Choisir un point ».');
+    setStatus('Ce navigateur ne permet pas la géolocalisation. Cherche plutôt une adresse.');
     return;
   }
   stopTracking();
-  state.userChose = false;
+  Object.assign(state, { userChose: false, follow: true, centerNext: true });
   setStatus('Recherche de ta position…');
+  startTracking();
+}
 
-  let firstFix = true;
-  state.watchId = navigator.geolocation.watchPosition(({ coords }) => {
-    const { latitude, longitude } = coords;
-    const moved = firstFix || !state.origin
-      || map.distance([state.origin.lat, state.origin.lon], [latitude, longitude]) > MIN_MOVE_M;
-    if (!moved) return;
-    // On centre la carte une seule fois, pour ne pas gêner l'utilisateur qui l'explore
-    if (firstFix) map.setView([latitude, longitude], 16);
-    firstFix = false;
-    setOrigin(latitude, longitude, true);
-  }, (error) => {
-    if (!firstFix && error.code !== error.PERMISSION_DENIED) return; // perte de signal passagère
-    stopTracking();
-    setStatus(error.code === error.PERMISSION_DENIED
-      ? 'Localisation refusée. Autorise-la dans le navigateur, ou utilise « Choisir un point ».'
-      : 'Position introuvable. Réessaie, ou utilise « Choisir un point ».');
-  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+/** Cherche autour d'un point fixe : adresse trouvée ou point touché sur la carte. */
+function searchAround(lat, lon, label = '') {
+  setPicking(false);
+  stopTracking();
+  Object.assign(state, { userChose: false, follow: false });
+  setOrigin(lat, lon, false, label);
+  map.setView([lat, lon], Math.max(map.getZoom(), 16));
 }
 
 function setPicking(active) {
@@ -359,12 +431,57 @@ function setPicking(active) {
   $('map').classList.toggle('picking', active);
 }
 
-function pickPoint({ lat, lng }) {
-  setPicking(false);
-  stopTracking();
-  state.userChose = false;
-  setOrigin(lat, lng, false);
-  map.setView([lat, lng], Math.max(map.getZoom(), 16));
+// ---------- Recherche d'adresse ----------
+
+let addressTimer = null;
+let addressRequest = 0;
+
+/** Propose les adresses parisiennes correspondant au texte saisi. */
+async function suggestAddresses(chooseFirst) {
+  const query = $('address').value.trim();
+  addressRequest += 1;
+  const id = addressRequest; // ignore les réponses arrivées dans le désordre
+  if (query.length < 3) {
+    showSuggestions([]);
+    return;
+  }
+  const params = new URLSearchParams({ q: query, limit: '5', autocomplete: '1', citycode: PARIS_INSEE_CODE });
+  try {
+    const response = await fetch(`${GEOCODING_URL}?${params}`);
+    if (!response.ok) throw new Error(`L'IGN a répondu ${response.status}`);
+    const { features } = await response.json();
+    if (id !== addressRequest) return;
+    if (chooseFirst && features.length) chooseAddress(features[0]);
+    else showSuggestions(features);
+    if (!features.length) setStatus('Aucune adresse trouvée à Paris.');
+  } catch (error) {
+    if (id !== addressRequest) return;
+    console.error(error);
+    setStatus('Recherche d\'adresse indisponible. Utilise « Choisir un point ».');
+  }
+}
+
+function showSuggestions(features) {
+  $('suggestions').hidden = !features.length;
+  $('suggestions').replaceChildren(...features.map((feature) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'row';
+    button.textContent = feature.properties.label;
+    button.addEventListener('click', () => chooseAddress(feature));
+    item.append(button);
+    return item;
+  }));
+}
+
+function chooseAddress({ geometry, properties }) {
+  addressRequest += 1;
+  showSuggestions([]);
+  $('address').value = properties.label;
+  $('address').blur(); // referme le clavier du téléphone
+  const [lon, lat] = geometry.coordinates;
+  searchAround(lat, lon, properties.label);
 }
 
 // ---------- Démarrage ----------
@@ -377,16 +494,43 @@ $('btn-pick').addEventListener('click', () => {
   else if (state.origin) refresh();
   else setStatus('');
 });
-map.on('click', (event) => { if (state.picking) pickPoint(event.latlng); });
+$('address').addEventListener('input', () => {
+  clearTimeout(addressTimer);
+  addressTimer = setTimeout(suggestAddresses, 300);
+});
+$('search').addEventListener('submit', (event) => {
+  event.preventDefault();
+  clearTimeout(addressTimer);
+  suggestAddresses(true);
+});
+try {
+  state.zonesVisible = localStorage.getItem(ZONES_PREFERENCE_KEY) !== 'non';
+} catch { /* stockage désactivé : zones affichées */ }
+$('zones-visible').checked = state.zonesVisible;
+$('zones-visible').addEventListener('change', (event) => {
+  state.zonesVisible = event.target.checked;
+  try {
+    localStorage.setItem(ZONES_PREFERENCE_KEY, state.zonesVisible ? 'oui' : 'non');
+  } catch { /* stockage désactivé : le choix vaut pour cette visite */ }
+  drawZones();
+});
+map.on('click', (event) => {
+  if (state.picking) searchAround(event.latlng.lat, event.latlng.lng);
+});
 map.on('zoomend', () => state.spots.forEach(restyleSpot));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  drawZones();
   state.spots.forEach(restyleSpot);
-  if (state.origin) drawOrigin();
+  if (guide.route) drawRoute();
+  if (state.origin && !guide.active) drawOrigin();
 });
 
-loadSpots();
-
-// Si la localisation a déjà été autorisée, on démarre sans attendre de clic
-navigator.permissions?.query({ name: 'geolocation' })
-  .then((permission) => { if (permission.state === 'granted') locate(); })
-  .catch(() => { /* API absente : le bouton suffit */ });
+// Lancé une fois guidage.js chargé, car les deux fichiers s'appellent l'un l'autre
+window.addEventListener('DOMContentLoaded', () => {
+  loadZones();
+  loadSpots();
+  // Si la localisation a déjà été autorisée, on démarre sans attendre de clic
+  navigator.permissions?.query({ name: 'geolocation' })
+    .then((permission) => { if (permission.state === 'granted') locate(); })
+    .catch(() => { /* API absente : le bouton suffit */ });
+});
