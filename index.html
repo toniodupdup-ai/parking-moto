@@ -2,103 +2,174 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
-  <title>Parking moto Paris</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23173f8a'/><text x='16' y='24' font-family='Arial' font-weight='700' font-size='22' text-anchor='middle' fill='white'>P</text></svg>">
+  <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#23252b" media="(prefers-color-scheme: dark)">
+  <title>GPS moto</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230a7aff'/><path d='M16 6 25 26 16 21.500 7 26Z' fill='white'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"
         integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
   <!-- ?v= : à augmenter à chaque publication, pour que les navigateurs ne gardent pas l'ancien fichier -->
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
-<body>
-  <div id="map" role="region" aria-label="Carte des stationnements moto"></div>
+<body data-view="home">
+  <div id="map" role="region" aria-label="Carte"></div>
 
-  <main class="panel">
-    <header class="panel-head">
-      <h1>Parking moto Paris</h1>
-      <form id="search" class="search" role="search">
-        <label for="address">Se garer près de</label>
-        <input id="address" type="search" placeholder="Une adresse à Paris" autocomplete="off" enterkeyhint="search">
-        <ul id="suggestions" class="list" hidden></ul>
-      </form>
-      <div class="actions">
-        <button id="btn-locate" class="btn btn-main" type="button">Autour de moi</button>
-        <button id="btn-pick" class="btn" type="button" aria-pressed="false">Choisir un point</button>
-      </div>
-      <p id="status" class="status" role="status"></p>
-      <button id="btn-retry" class="btn" type="button" hidden>Réessayer</button>
-    </header>
-
-    <!-- Emplacement sélectionné : le plus proche par défaut -->
-    <section id="selected" class="selected" aria-label="Emplacement sélectionné" hidden>
-      <div class="plaque">
-        <p id="sel-district" class="plaque-district"></p>
-        <p id="sel-street" class="plaque-street"></p>
-      </div>
-      <dl class="facts">
-        <div><dt>Places</dt><dd id="sel-places"></dd></div>
-        <div id="sel-distance-row"><dt>Distance</dt><dd id="sel-distance"></dd></div>
-        <div><dt>Régime</dt><dd id="sel-regime"></dd></div>
-      </dl>
-      <p id="sel-note" class="note"></p>
-      <button id="sel-go" class="btn btn-main btn-go" type="button">Y aller</button>
-      <p class="note">Ou ouvrir dans
-        <a id="sel-waze" target="_blank" rel="noopener noreferrer">Waze</a> ou
-        <a id="sel-maps" target="_blank" rel="noopener noreferrer">Google Maps</a>
-      </p>
-    </section>
-
-    <section id="nearby" hidden>
-      <h2>Les plus proches</h2>
-      <ol id="list" class="list"></ol>
-    </section>
-
-    <section aria-label="Zones de vigilance">
-      <label class="switch">
-        <input id="zones-visible" type="checkbox">
-        <span class="zone-key" aria-hidden="true"></span>
-        Zones de vigilance
-      </label>
-      <p class="note">Secteurs de 500 m où redoubler d'attention : accidents de deux-roues, vitesse surveillée. Une alerte sonne pendant le guidage.</p>
-      <p class="note"><a href="https://radars.securite-routiere.gouv.fr/" target="_blank" rel="noopener noreferrer">Carte officielle des radars</a>, à consulter avant de partir.</p>
-    </section>
-
-    <footer class="foot">
-      Emplacements recensés par la Ville de Paris, sans disponibilité en temps réel. Distances à vol d'oiseau.
-      Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), IGN, ministère de l'Intérieur.
-    </footer>
-  </main>
-
-  <!-- Affiché à la place du panneau pendant le guidage -->
-  <section id="guide" class="guide" aria-label="Guidage" hidden>
-    <div class="guide-top plaque">
-      <svg id="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><path id="guide-icon-path" fill-rule="evenodd"/></svg>
-      <div>
-        <p id="guide-distance" class="guide-distance"></p>
-        <p id="guide-action" class="guide-action"></p>
-        <p id="guide-street" class="guide-street"></p>
+  <!-- Consigne de guidage, en haut -->
+  <section id="banner" class="banner" aria-label="Prochaine manœuvre" hidden>
+    <div class="banner-main">
+      <svg id="turn-icon" class="turn-icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg>
+      <div class="banner-text">
+        <p id="turn-distance" class="turn-distance"></p>
+        <p id="turn-street" class="turn-street"></p>
+        <p id="turn-action" class="turn-action"></p>
       </div>
     </div>
-    <p id="guide-zone" class="guide-zone" role="status" hidden>Zone de vigilance</p>
-    <p id="guide-speed" class="guide-speed" hidden><span id="guide-speed-value"></span> km/h</p>
-    <button id="btn-recenter" class="btn guide-recenter" type="button" hidden>Recentrer</button>
-    <div class="guide-bottom">
-      <p id="guide-target" class="guide-target"></p>
-      <p id="guide-remaining" class="note"></p>
-      <div class="guide-actions">
-        <button id="btn-full" class="btn btn-main" type="button">C'est plein</button>
-        <button id="btn-sound" class="btn" type="button">Couper le son</button>
-        <button id="btn-stop" class="btn" type="button">Arrêter</button>
-      </div>
-    </div>
+    <p id="next-turn" class="next-turn" hidden>Puis <svg id="next-icon" class="turn-icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg></p>
   </section>
+  <p id="zone-alert" class="zone-alert" role="status" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.500 21h-21ZM12 9.500v5M12 17.600v.1"/></svg>
+    Zone de vigilance
+  </p>
+
+  <!-- Boutons ronds, à droite -->
+  <div class="tools">
+    <button id="btn-options" class="tool" type="button" aria-label="Options de la carte">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 9l-9 5-9-5ZM4.500 13 12 17.200 19.500 13M4.500 16.800 12 21l7.500-4.200"/></svg>
+    </button>
+    <button id="btn-locate" class="tool" type="button" aria-label="Ma position" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.500 3.500 3.500 10.800l7.300 2.400 2.400 7.300Z"/></svg>
+    </button>
+    <button id="btn-sound" class="tool" type="button" aria-label="Son des consignes" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z"/><path class="sound-on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="sound-off" d="m16 9.500 5 5M21 9.500l-5 5"/></svg>
+    </button>
+    <button id="btn-overview" class="tool" type="button" aria-label="Voir tout l'itinéraire">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 17.500h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></svg>
+    </button>
+    <button id="btn-compass" class="tool" type="button" aria-label="Remettre le nord en haut" hidden>
+      <svg id="compass-needle" viewBox="0 0 24 24" aria-hidden="true"><path class="north" d="M12 3 15.500 12h-7Z"/><path class="south" d="M12 21 8.500 12h7Z"/></svg>
+    </button>
+  </div>
+
+  <p id="speed" class="speed" hidden><span id="speed-value">0</span>km/h</p>
+  <button id="btn-recenter" class="recenter" type="button" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.500 3.500 3.500 10.800l7.300 2.400 2.400 7.300Z"/></svg>Reprendre
+  </button>
+  <p id="toast" class="toast" role="status" hidden></p>
+
+  <!-- Panneau : une seule vue affichée à la fois (voir showView dans app.js) -->
+  <main id="sheet" class="sheet">
+    <button id="grabber" class="grabber" type="button" aria-label="Réduire ou agrandir le panneau"></button>
+
+    <section class="view" data-name="home">
+      <h1 class="visually-hidden">GPS moto</h1>
+      <form id="search" class="search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.500 15.500 20.500 20.500"/></svg>
+        <input id="query" type="search" placeholder="Où va-t-on ?" aria-label="Rechercher un lieu ou une adresse" autocomplete="off" autocorrect="off" enterkeyhint="search">
+        <button id="btn-cancel" class="link" type="button" hidden>Annuler</button>
+      </form>
+      <div class="view-body">
+        <ul id="results" class="rows" hidden></ul>
+        <div id="home-content">
+          <button id="btn-nearest" class="feature" type="button">
+            <span class="feature-icon" aria-hidden="true">P</span>
+            <span><strong>Places moto les plus proches</strong><small>Les 5 plus proches de toi, à Paris</small></span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <section id="recents" hidden>
+            <div class="section-head"><h2>Récents</h2><button id="btn-clear-recents" class="link" type="button">Effacer</button></div>
+            <ul id="recents-list" class="rows"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" data-name="place" hidden>
+      <header class="view-head">
+        <div><h2 id="place-name" class="title"></h2><p id="place-detail" class="subtitle"></p></div>
+        <button class="close" type="button" data-close aria-label="Fermer"></button>
+      </header>
+      <div class="view-body">
+        <div class="buttons">
+          <button id="btn-route" class="btn btn-main" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7a4 4 0 0 1 4-4h9M14 4.500 18.500 9 14 13.500"/></svg>Itinéraire
+          </button>
+          <button id="btn-park-there" class="btn" type="button"><span class="mini-p" aria-hidden="true">P</span>Places moto à côté</button>
+        </div>
+        <p class="fine">Ouvrir dans
+          <a id="link-waze" target="_blank" rel="noopener noreferrer">Waze</a> ou
+          <a id="link-maps" target="_blank" rel="noopener noreferrer">Google Maps</a>
+        </p>
+      </div>
+    </section>
+
+    <section class="view" data-name="parking" hidden>
+      <header class="view-head">
+        <div><h2 class="title">Places les plus proches</h2><p id="parking-around" class="subtitle"></p></div>
+        <button class="close" type="button" data-close aria-label="Fermer"></button>
+      </header>
+      <div class="view-body">
+        <p id="parking-status" class="empty" role="status" hidden></p>
+        <ol id="parking-list" class="rows"></ol>
+        <p id="parking-note" class="fine">Distances à vol d'oiseau. La Ville de Paris ne dit pas si une place est libre.</p>
+      </div>
+    </section>
+
+    <section class="view" data-name="route" hidden>
+      <header class="view-head">
+        <div><h2 id="route-target" class="title"></h2><p id="route-detail" class="subtitle"></p></div>
+        <button class="close" type="button" data-close aria-label="Fermer"></button>
+      </header>
+      <div class="view-body">
+        <div class="route-card">
+          <div><p id="route-duration" class="route-duration" role="status"></p><p id="route-info" class="subtitle"></p></div>
+          <button id="btn-start" class="btn btn-go" type="button">Démarrer</button>
+        </div>
+        <p class="fine">Itinéraire voiture de l'IGN, sans trafic en direct.</p>
+      </div>
+    </section>
+
+    <section class="view" data-name="nav" hidden>
+      <header class="nav-head">
+        <dl class="metrics">
+          <div><dd id="nav-eta"></dd><dt>arrivée</dt></div>
+          <div><dd id="nav-time"></dd><dt id="nav-time-unit">min</dt></div>
+          <div><dd id="nav-distance"></dd><dt id="nav-distance-unit">km</dt></div>
+        </dl>
+        <button id="btn-stop" class="btn btn-stop" type="button">Fin</button>
+      </header>
+      <div class="view-body">
+        <p id="nav-target" class="subtitle"></p>
+        <button id="btn-nav-parking" class="btn btn-wide" type="button"></button>
+      </div>
+    </section>
+
+    <section class="view" data-name="options" hidden>
+      <header class="view-head">
+        <h2 class="title">Options</h2>
+        <button class="close" type="button" data-close aria-label="Fermer"></button>
+      </header>
+      <div class="view-body">
+        <label class="switch">
+          <span><strong>Zones de vigilance</strong><small>Secteurs parisiens de 500 m où redoubler d'attention : accidents de deux-roues, vitesse surveillée. Une alerte sonne pendant le trajet.</small></span>
+          <input id="zones-visible" type="checkbox" role="switch">
+        </label>
+        <p class="fine"><a href="https://radars.securite-routiere.gouv.fr/" target="_blank" rel="noopener noreferrer">Carte officielle des radars</a>, à consulter avant de partir.</p>
+        <p class="fine">Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> avec OpenFreeMap et <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a>, IGN, ministère de l'Intérieur.</p>
+      </div>
+    </section>
+  </main>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
           integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin=""></script>
-  <script src="app.js?v=3"></script>
-  <script src="carte.js?v=3"></script>
-  <script src="conduite.js?v=3"></script>
-  <script src="guidage.js?v=3"></script>
+  <script src="app.js?v=4"></script>
+  <script src="fond.js?v=4"></script>
+  <script src="carte.js?v=4"></script>
+  <script src="recherche.js?v=4"></script>
+  <script src="places.js?v=4"></script>
+  <script src="itineraire.js?v=4"></script>
+  <script src="conduite.js?v=4"></script>
+  <script src="guidage.js?v=4"></script>
 </body>
 </html>

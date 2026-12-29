@@ -1,8 +1,18 @@
-# Parking moto Paris
+# GPS moto
 
-Trouve un stationnement moto à Paris, près de toi ou d'une adresse, et te guide jusqu'à lui.
+GPS dans le navigateur : recherche d'un lieu ou d'une adresse en France, itinéraire et guidage vocal.
+À Paris, il propose aussi les 5 places moto les plus proches de toi ou de ta destination.
 
 App en ligne : https://toniodupdup-ai.github.io/parking-moto/
+
+## Utilisation
+
+- **Aller quelque part** : chercher un lieu, puis « Itinéraire » et « Démarrer ». On peut aussi toucher
+  un lieu sur la carte, ou faire un appui long n'importe où.
+- **Se garer** : « Places moto les plus proches » affiche 5 places numérotées. En toucher une calcule
+  le trajet. « Places moto à côté », sur la fiche d'un lieu, fait la même chose autour de ce lieu.
+- **Pendant le trajet** : « Places moto à l'arrivée » permet de choisir une place sans s'arrêter de
+  guider ; « C'est plein, place suivante » repart vers la place voisine.
 
 ## Lancer l'app en local
 
@@ -15,23 +25,25 @@ la carte et la géolocalisation ont besoin d'une adresse `http://localhost` ou `
 
 ## Fichiers
 
-- `index.html` : structure de la page
-- `style.css` : mise en forme, thèmes clair et sombre
-- `app.js` : données, géolocalisation, recherche d'adresse, liste des places
-- `carte.js` : fond de carte, places, zones et itinéraire
-- `conduite.js` : mode conduite (caméra qui suit la moto)
-- `guidage.js` : itinéraire, consignes vocales, alertes, « C'est plein »
+- `index.html`, `style.css` : structure et mise en forme, thèmes clair et sombre
+- `app.js` : état commun, panneau, position GPS, démarrage
+- `fond.js` : dessin du fond de carte (couleurs dans `PALETTES`)
+- `carte.js` : carte, calques de l'app, repères et gestes
+- `recherche.js` : recherche, fiche d'un lieu, destinations récentes
+- `places.js` : places moto de Paris
+- `itineraire.js` : calcul et aperçu d'un itinéraire
+- `conduite.js` : caméra qui suit la moto (réglages en haut du fichier)
+- `guidage.js` : consignes, annonces vocales, alertes
 - `zones.json` : zones de vigilance, produit par `outils/construire_zones.py`
 
-## Guidage
+À chaque publication, augmenter les `?v=` dans `index.html`.
 
-Itinéraires de l'IGN, profil voiture, sans trafic en direct. L'écran doit rester allumé :
-un navigateur ne guide pas en arrière-plan.
+## Limites
 
-Pendant le trajet, la carte s'incline, pivote dans le sens de la marche et suit la moto. Le zoom
-s'adapte à la vitesse et se rapproche avant une manœuvre. Toucher la carte pour l'explorer met le
-suivi en pause ; il reprend après 10 secondes ou avec « Recentrer ». Les réglages (inclinaison,
-zoom, délais) sont en haut de `conduite.js`.
+- Itinéraires voiture de l'IGN, en France métropolitaine, sans trafic en direct.
+- L'écran doit rester allumé : un navigateur ne guide pas en arrière-plan.
+- Une connexion est nécessaire pour la carte, la recherche et les calculs d'itinéraire.
+- La Ville de Paris recense les places, mais ne dit pas si elles sont libres.
 
 ## Zones de vigilance
 
@@ -47,13 +59,13 @@ C'est volontaire (Code de la route, article R413-15). Pour mettre à jour les zo
 
     python outils/construire_zones.py
 
-## Données
+## Données et vie privée
 
-- Emplacements : [Paris Data](https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/),
-  licence ODbL. Téléchargés une fois, puis gardés 24 h dans le navigateur.
-- Fond de carte : [OpenFreeMap](https://openfreemap.org), données OpenStreetMap, affiché avec MapLibre GL JS 5.24.2.
-- Adresses et itinéraires : Géoplateforme de l'IGN.
+| Service | Usage | Ce qu'il reçoit |
+|---|---|---|
+| [OpenFreeMap](https://openfreemap.org) (OpenStreetMap), affiché avec MapLibre GL JS 5.24.2 | fond de carte | la zone affichée |
+| [Photon](https://photon.komoot.io) (OpenStreetMap) | recherche de lieux | le texte saisi et le centre de la carte, arrondi à 1 km |
+| Géoplateforme de l'IGN | adresses, itinéraires | le texte saisi, les points touchés, le départ et l'arrivée |
+| [Paris Data](https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/) (ODbL) | places moto | rien : la liste entière est téléchargée, puis gardée 24 h |
 
-Les distances sont calculées dans le navigateur et la position n'est jamais envoyée à Paris Data.
-L'IGN reçoit les adresses saisies et, pendant un guidage, la position de départ et la destination.
-Les tuiles demandées à OpenFreeMap révèlent la zone affichée.
+Les destinations récentes restent dans le navigateur ; « Effacer » les supprime.
