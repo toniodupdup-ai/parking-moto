@@ -7,14 +7,15 @@
  */
 'use strict';
 
-const DRIVE_PITCH = 60;
+// Au-delà de 55°, la vue porte jusqu'à l'horizon : 60 tuiles à charger au lieu de 6, et la carte saccade
+const DRIVE_PITCH = 52;
 const VEHICLE_MARGIN = 0.18;      // distance entre la moto et le panneau du bas, en part de la hauteur
 const FREE_LOOK_MS = 10000;       // reprise du suivi après une exploration à la main
 const TURN_DISTANCE_M = 120;      // on se rapproche à l'approche d'une manœuvre
 const TURN_ZOOM = 17.6;
 const ZOOM_BY_SPEED = [[15, 17.3], [50, 16.6], [90, 15.8], [130, 15]]; // [km/h, zoom]
 const MAX_COASTING_MS = 2000;     // durée d'anticipation si le GPS se tait
-const PROGRESS_EVERY_MS = 250;    // rythme auquel on grise la partie parcourue
+const PROGRESS_EVERY_MS = 400;    // rythme auquel on grise la partie parcourue
 
 const drive = {
   frame: 0,             // identifiant de l'animation, 0 si arrêtée

@@ -18,7 +18,8 @@ const PARIS_CENTER = [2.3422, 48.8566]; // [longitude, latitude]
 const PARIS_RADIUS_M = 12000;           // les places moto sont connues dans ce rayon
 const M_PER_DEG = 111320;               // mètres par degré de latitude
 const WIDE_PX = 760;                    // au-delà, le panneau est à gauche et non en bas
-const FRESH_POSITION_MS = 60000;
+const FRESH_POSITION_MS = 60000;        // au-delà, on vérifie la position en arrière-plan
+const USABLE_POSITION_MS = 15 * 60000;  // au-delà, on attend une nouvelle position
 const ZONES_PREFERENCE_KEY = 'parking-moto-zones';
 
 // ---------- État ----------
@@ -205,16 +206,29 @@ function stopTracking() {
   state.watchId = null;
 }
 
-/** Renvoie une position récente, en démarrant le GPS si besoin. */
+/**
+ * Renvoie la position, tout de suite si elle est connue. Si elle date un peu, on relance le GPS
+ * sans attendre : l'aperçu se corrige tout seul si l'on a bougé (voir onPosition).
+ */
 function ensurePosition() {
   const { position } = state;
-  if (position && Date.now() - position.at < FRESH_POSITION_MS) return Promise.resolve(position);
+  const age = position ? Date.now() - position.at : Infinity;
+  if (age < USABLE_POSITION_MS) {
+    if (age > FRESH_POSITION_MS) { stopTracking(); startTracking(); }
+    return Promise.resolve(position);
+  }
   if (!navigator.geolocation) {
     return Promise.reject(new Error('Ce navigateur ne permet pas la géolocalisation.'));
   }
   // On relance le suivi : un ordinateur immobile ne renvoie plus rien après la première position
   if (!state.waiting.length) stopTracking();
   startTracking();
+  // En parallèle, une position approximative : elle arrive en général bien avant la précise
+  navigator.geolocation.getCurrentPosition((fix) => {
+    if (!state.waiting.length) return; // la précise est déjà là
+    onPosition(fix);
+    state.position.approximate = true;
+  }, () => { /* on attend la précise */ }, { enableHighAccuracy: false, maximumAge: 5 * 60000, timeout: 10000 });
   return new Promise((resolve, reject) => { state.waiting.push({ resolve, reject }); });
 }
 
@@ -224,12 +238,13 @@ function onPosition({ coords }) {
   const at = Date.now();
   let { speed } = coords; // en m/s, absent sur certains appareils : on le déduit alors
   if (!Number.isFinite(speed)) {
-    const seconds = previous ? (at - previous.at) / 1000 : 0;
+    // Passer d'une position approximative à la précise n'est pas un déplacement
+    const seconds = previous && !previous.approximate ? (at - previous.at) / 1000 : 0;
     if (seconds > 0.2 && seconds < 5) {
       const raw = metersBetween(lonLat(previous), [lon, lat]) / seconds;
       speed = previous.speed + (raw - previous.speed) * 0.35; // lissé : l'écart du GPS fait sauter la valeur
     } else {
-      speed = previous && seconds <= 0.2 ? previous.speed : 0;
+      speed = previous && seconds > 0 && seconds <= 0.2 ? previous.speed : 0;
     }
   }
   state.position = {
@@ -241,6 +256,8 @@ function onPosition({ coords }) {
     return;
   }
   drawMe();
+  checkPreviewStart(state.position);
+  checkParkingStart(state.position);
   if (state.followMe) showPoint(lon, lat, map.getZoom());
 }
 
@@ -328,4 +345,9 @@ window.addEventListener('DOMContentLoaded', () => {
   navigator.permissions?.query({ name: 'geolocation' })
     .then((permission) => { if (permission.state === 'granted') locate(); })
     .catch(() => { /* API absente : le bouton suffit */ });
+  // Une fois la carte affichée, on charge d'avance les places moto
+  map.once('idle', () => loadSpots().catch(console.error));
 });
+
+// Garde les fichiers de l'app dans le navigateur (voir sw.js)
+navigator.serviceWorker?.register('sw.js').catch(console.error);

@@ -240,4 +240,10 @@ function closePlace() {
 }
 
 $('btn-route').addEventListener('click', () => previewRoute(state.place));
+// Le calcul part dès que la souris ou le doigt arrive sur le bouton : au clic, il est souvent prêt
+for (const type of ['pointerenter', 'pointerdown']) {
+  $('btn-route').addEventListener(type, () => {
+    if (state.position && state.place) fetchRoute(state.position, state.place).catch(() => { /* signalé au clic */ });
+  });
+}
 $('btn-park-there').addEventListener('click', () => openParking(state.place));

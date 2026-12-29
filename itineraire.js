@@ -1,21 +1,36 @@
 /*
  * Itinéraire : calcul par l'IGN (profil voiture, sans trafic), mise en forme et aperçu.
  *
- * Un itinéraire est { coords, cumulated, mercator, steps, total, duration, zones } :
+ * Un itinéraire est { coords, cumulated, steps, total, duration, zones } :
  *   coords      points [lon, lat] du tracé
  *   cumulated   distance en mètres depuis le départ, pour chaque point
- *   mercator    même chose dans l'unité de la carte, pour griser la partie parcourue
  *   steps       étapes { at, action, icon, mirror, street }, at = distance depuis le départ
  */
 'use strict';
 
 const ROUTE_URL = 'https://data.geopf.fr/navigation/itineraire';
 const ROUTE_TIMEOUT_MS = 20000;
+const ROUTE_REUSE_MS = 60000;     // un même calcul redemandé dans ce délai n'est pas refait
+const START_MOVED_M = 150;        // écart de position qui justifie de refaire l'aperçu
 const ZONE_WARNING_M = 150; // distance d'alerte avant l'entrée dans une zone de vigilance
 
 // ---------- Calcul ----------
 
-async function fetchRoute(from, to) {
+let lastRoute = { key: '', at: 0, promise: null };
+
+/** Itinéraire entre deux points. Le dernier calcul est gardé, même s'il est encore en cours. */
+function fetchRoute(from, to) {
+  // 4 décimales, soit environ 10 m : le GPS bouge toujours un peu, même à l'arrêt
+  const key = [from.lon, from.lat, to.lon, to.lat].map((value) => value.toFixed(4)).join();
+  if (key !== lastRoute.key || Date.now() - lastRoute.at > ROUTE_REUSE_MS) {
+    const promise = downloadRoute(from, to);
+    lastRoute = { key, at: Date.now(), promise };
+    promise.catch(() => { if (lastRoute.promise === promise) lastRoute.key = ''; }); // échec : à refaire
+  }
+  return lastRoute.promise;
+}
+
+async function downloadRoute(from, to) {
   const params = new URLSearchParams({
     resource: 'bdtopo-osrm', profile: 'car', optimization: 'fastest',
     start: `${from.lon},${from.lat}`, end: `${to.lon},${to.lat}`,
@@ -84,12 +99,7 @@ function buildRoute(data) {
   const total = cumulated[cumulated.length - 1];
   steps[steps.length - 1].at = total;
 
-  const mercator = [0];
-  for (let i = 1; i < coords.length; i += 1) {
-    const [a, b] = [coords[i - 1], coords[i]].map((point) => maplibregl.MercatorCoordinate.fromLngLat(point));
-    mercator.push(mercator[i - 1] + Math.hypot(b.x - a.x, b.y - a.y));
-  }
-  const route = { coords, cumulated, mercator, steps, total, duration: data.duration };
+  const route = { coords, cumulated, steps, total, duration: data.duration };
   route.zones = zonesOnRoute(route);
   return route;
 }
@@ -143,10 +153,10 @@ function pointOnRoute(route, along) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
-/** Distance depuis le départ, dans l'unité de la carte. */
-function mercatorAt({ cumulated, mercator, total }, along) {
-  const { index, t } = locateOnRoute({ cumulated, total }, along);
-  return mercator[index] + (mercator[index + 1] - mercator[index]) * t;
+/** Tracé compris entre deux distances. */
+function sliceRoute(route, from, to) {
+  const [first, last] = [from, to].map((along) => locateOnRoute(route, along).index);
+  return [pointOnRoute(route, from), ...route.coords.slice(first + 1, last + 1), pointOnRoute(route, to)];
 }
 
 /** Point de l'itinéraire le plus proche de la position, entre deux distances. */
@@ -168,14 +178,12 @@ function projectOnRoute({ coords, cumulated }, position, from, to) {
 
 // ---------- Aperçu avant de partir ----------
 
-const preview = { target: null, route: null, from: 'home', id: 0 };
+const preview = { target: null, start: null, route: null, from: 'home', id: 0 };
 
 /** Affiche l'itinéraire vers un lieu, avec durée et distance. */
-async function previewRoute(target) {
+function previewRoute(target) {
   const from = document.body.dataset.view;
-  preview.id += 1;
-  const { id } = preview;
-  Object.assign(preview, { target, route: null, from: from === 'route' ? preview.from : from });
+  Object.assign(preview, { target, start: null, route: null, from: from === 'route' ? preview.from : from });
   setTargetPin(target);
   setFollowMe(false);
   $('route-target').textContent = target.name;
@@ -187,8 +195,16 @@ async function previewRoute(target) {
   $('btn-start').textContent = 'Démarrer';
   $('btn-start').disabled = true;
   showView('route');
+  computePreview();
+}
+
+async function computePreview() {
+  preview.id += 1;
+  const { id, target } = preview;
   try {
     const position = await ensurePosition();
+    if (id !== preview.id) return;
+    preview.start = lonLat(position);
     drawMe();
     const route = await fetchRoute(position, target);
     if (id !== preview.id) return;
@@ -197,15 +213,35 @@ async function previewRoute(target) {
     $('route-duration').textContent = formatDuration(route.duration);
     $('route-info').textContent = `${formatDistance(route.total)} · arrivée ${formatArrival(route.duration)}`;
     showAll(route.coords);
+    preloadStart(route);
   } catch (error) {
     if (id !== preview.id) return;
     console.error(error);
+    preview.route = null;
     const isLocation = /Localisation|Position|navigateur/.test(error.message);
     $('route-duration').textContent = isLocation ? 'Position inconnue' : 'Itinéraire indisponible';
     $('route-info').textContent = isLocation ? error.message : 'Vérifie ta connexion, puis réessaie.';
     $('btn-start').textContent = 'Réessayer';
   }
   $('btn-start').disabled = false;
+}
+
+/** Appelée à chaque position : si le vrai départ est ailleurs, on refait le calcul. */
+function checkPreviewStart(position) {
+  if (document.body.dataset.view !== 'route' || !preview.route) return;
+  if (metersBetween(preview.start, lonLat(position)) > START_MOVED_M) computePreview();
+}
+
+/** Télécharge d'avance le fond de carte du premier kilomètre, pour démarrer sans attendre. */
+function preloadStart(route) {
+  const [template] = map.getSource('fond')?.tiles || [];
+  if (!template || navigator.connection?.saveData) return;
+  const urls = new Set([0, 300, 600, 1000].map((along) => {
+    const { x, y } = maplibregl.MercatorCoordinate.fromLngLat(pointOnRoute(route, along));
+    const count = 2 ** 14; // tuiles les plus détaillées du fond de carte
+    return template.replace('{z}', 14).replace('{x}', Math.floor(x * count)).replace('{y}', Math.floor(y * count));
+  }));
+  for (const url of urls) fetch(url, { priority: 'low' }).catch(() => { /* la carte réessaiera */ });
 }
 
 function closeRoute() {

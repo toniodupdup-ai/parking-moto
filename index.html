@@ -8,10 +8,13 @@
   <meta name="theme-color" content="#23252b" media="(prefers-color-scheme: dark)">
   <title>GPS moto</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230a7aff'/><path d='M16 6 25 26 16 21.500 7 26Z' fill='white'/></svg>">
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+  <!-- Demandés dès maintenant : la carte en a besoin, mais ne les réclamerait qu'une fois lancée -->
+  <link rel="preload" as="fetch" crossorigin href="https://tiles.openfreemap.org/planet">
+  <link rel="preload" as="fetch" crossorigin href="https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
         integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
   <!-- ?v= : à augmenter à chaque publication, pour que les navigateurs ne gardent pas l'ancien fichier -->
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-view="home">
   <div id="map" role="region" aria-label="Carte"></div>
@@ -161,15 +164,15 @@
     </section>
   </main>
 
-  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
           integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin=""></script>
-  <script src="app.js?v=4"></script>
-  <script src="fond.js?v=4"></script>
-  <script src="carte.js?v=4"></script>
-  <script src="recherche.js?v=4"></script>
-  <script src="places.js?v=4"></script>
-  <script src="itineraire.js?v=4"></script>
-  <script src="conduite.js?v=4"></script>
-  <script src="guidage.js?v=4"></script>
+  <script src="app.js?v=5"></script>
+  <script src="fond.js?v=5"></script>
+  <script src="carte.js?v=5"></script>
+  <script src="recherche.js?v=5"></script>
+  <script src="places.js?v=5"></script>
+  <script src="itineraire.js?v=5"></script>
+  <script src="conduite.js?v=5"></script>
+  <script src="guidage.js?v=5"></script>
 </body>
 </html>

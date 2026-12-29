@@ -34,9 +34,21 @@ la carte et la géolocalisation ont besoin d'une adresse `http://localhost` ou `
 - `itineraire.js` : calcul et aperçu d'un itinéraire
 - `conduite.js` : caméra qui suit la moto (réglages en haut du fichier)
 - `guidage.js` : consignes, annonces vocales, alertes
+- `sw.js` : garde les fichiers de l'app dans le navigateur, pour l'ouvrir plus vite
 - `zones.json` : zones de vigilance, produit par `outils/construire_zones.py`
 
-À chaque publication, augmenter les `?v=` dans `index.html`.
+À chaque publication, augmenter **tous** les `?v=` dans `index.html` : sinon les navigateurs gardent
+l'ancienne version, sans limite de durée.
+
+## Performances
+
+Trois réglages comptent beaucoup ; les changer peut faire saccader la carte :
+
+- `OVERLAY_MAX_ZOOM` (`carte.js`) : sans cette limite, chaque calque de l'app est découpé en un millier
+  de tuiles quand la vue est inclinée ;
+- `DRIVE_PITCH` (`conduite.js`) : au-delà de 55°, la vue porte jusqu'à l'horizon et demande dix fois
+  plus de fond de carte ;
+- `showDetails` (`carte.js`) : afficher ou masquer un calque du fond recharge toutes ses tuiles.
 
 ## Limites
 
@@ -63,9 +75,9 @@ C'est volontaire (Code de la route, article R413-15). Pour mettre à jour les zo
 
 | Service | Usage | Ce qu'il reçoit |
 |---|---|---|
-| [OpenFreeMap](https://openfreemap.org) (OpenStreetMap), affiché avec MapLibre GL JS 5.24.2 | fond de carte | la zone affichée |
+| [OpenFreeMap](https://openfreemap.org) (OpenStreetMap), affiché avec MapLibre GL JS 5.24.2 | fond de carte | la zone affichée, et le premier kilomètre du trajet prévu |
 | [Photon](https://photon.komoot.io) (OpenStreetMap) | recherche de lieux | le texte saisi et le centre de la carte, arrondi à 1 km |
-| Géoplateforme de l'IGN | adresses, itinéraires | le texte saisi, les points touchés, le départ et l'arrivée |
-| [Paris Data](https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/) (ODbL) | places moto | rien : la liste entière est téléchargée, puis gardée 24 h |
+| Géoplateforme de l'IGN | adresses, itinéraires | le texte saisi, les points touchés, le départ et l'arrivée (dès que l'on approche du bouton « Itinéraire ») |
+| [Paris Data](https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/) (ODbL) | places moto | rien : la liste entière est téléchargée à l'ouverture, puis gardée 24 h |
 
 Les destinations récentes restent dans le navigateur ; « Effacer » les supprime.

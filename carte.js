@@ -21,6 +21,7 @@ function createMap() {
       center: PARIS_CENTER,
       zoom: 12.5,
       maxPitch: 70,
+      pixelRatio: Math.min(devicePixelRatio, 2), // au-delà, invisible à l'œil et bien plus lourd à dessiner
       attributionControl: { compact: true },
       locale: {
         'Map.Title': 'Carte',
@@ -43,9 +44,14 @@ map.on('styleimagemissing', ({ id }) => provideIcon(map, id));
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
 // Contenu de chaque calque, gardé ici car un changement de style (clair/sombre) efface tout
-const overlays = { zones: EMPTY, itineraire: EMPTY, virage: EMPTY, precision: EMPTY, moi: EMPTY };
-let routeProgress = 0; // part du tracé dessiné déjà parcourue, de 0 à 1
-let routeAnchor = 0;   // distance à laquelle commence le tracé dessiné (voir setRouteProgress)
+const overlays = {
+  zones: EMPTY, itineraire: EMPTY, parcouru: EMPTY, 'parcouru-recent': EMPTY, virage: EMPTY, precision: EMPTY, moi: EMPTY,
+};
+// MapLibre découpe chaque calque en tuiles, jusqu'au zoom 18 par défaut. Vue inclinée, cela en
+// faisait un millier par calque jusqu'à l'horizon : on s'arrête au zoom du fond de carte.
+const OVERLAY_MAX_ZOOM = 14;
+const PASSED_CHUNK_M = 500;
+let passedUpTo = 0; // distance déjà versée dans le calque « parcouru » (voir setRouteProgress)
 
 function setOverlay(name, features) {
   overlays[name] = { type: 'FeatureCollection', features };
@@ -59,7 +65,7 @@ const feature = (type, coordinates, properties = {}) => (
 /** Ajoute nos calques au fond de carte. Appelée après chaque chargement de style. */
 function addOverlays() {
   for (const [name, data] of Object.entries(overlays)) {
-    map.addSource(name, { type: 'geojson', data, lineMetrics: name === 'itineraire' });
+    map.addSource(name, { type: 'geojson', data, maxzoom: OVERLAY_MAX_ZOOM });
   }
   const belowLabels = 'noms-eau';
   const zone = cssColor('--zone');
@@ -71,8 +77,11 @@ function addOverlays() {
 
   add('zones-fond', 'zones', 'fill', { 'fill-color': zone, 'fill-opacity': 0.1 });
   add('zones-bord', 'zones', 'line', { 'line-color': zone, 'line-width': 1.2, 'line-opacity': 0.45 });
-  add('itineraire-bord', 'itineraire', 'line', { 'line-width': width(7, 24) }, round);
-  add('itineraire', 'itineraire', 'line', { 'line-width': width(4.5, 17) }, round);
+  add('itineraire-bord', 'itineraire', 'line', { 'line-color': cssColor('--route-edge'), 'line-width': width(7, 24) }, round);
+  add('itineraire', 'itineraire', 'line', { 'line-color': cssColor('--route'), 'line-width': width(4.5, 17) }, round);
+  for (const id of ['parcouru', 'parcouru-recent']) {
+    add(id, id, 'line', { 'line-color': cssColor('--route-passed'), 'line-width': width(7, 24) }, round);
+  }
   add('virage', 'virage', 'line', { 'line-color': '#fff', 'line-width': width(2, 8) }, round);
   add('virage-pointe', 'virage', 'symbol', {}, {
     'icon-image': 'pointe', 'icon-rotate': ['get', 'cap'], 'icon-rotation-alignment': 'map',
@@ -87,15 +96,15 @@ function addOverlays() {
   const flat = { 'circle-pitch-alignment': 'map' };
   add('moi-ombre', 'moi', 'circle', { ...flat, 'circle-radius': 15, 'circle-color': '#000', 'circle-opacity': 0.22, 'circle-blur': 0.7 }, {}, undefined);
   add('moi', 'moi', 'circle', { ...flat, 'circle-radius': 7.5, 'circle-color': me, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 }, {}, undefined);
-  paintProgress();
 }
 
 /**
  * Allège la carte selon l'usage : immeubles en relief seulement vue inclinée,
  * commerces et monuments seulement hors guidage.
+ * Chaque bascule recharge toutes les tuiles : au départ, on fait les deux d'un coup.
  */
 function showDetails() {
-  const wanted = { 'batiments-3d': map.getPitch() > 5, lieux: !guide.active };
+  const wanted = { 'batiments-3d': guide.active || map.getPitch() > 5, lieux: !guide.active };
   for (const [id, visible] of Object.entries(wanted)) {
     const value = visible ? 'visible' : 'none';
     if (map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== value) map.setLayoutProperty(id, 'visibility', value);
@@ -119,35 +128,21 @@ function drawMe() {
 function drawRoute(route) {
   setOverlay('itineraire', route ? [feature('LineString', route.coords)] : []);
   if (!route) setOverlay('virage', []);
-  routeProgress = 0;
-  routeAnchor = 0;
-  paintProgress();
-}
-
-/** Grise la partie déjà parcourue de l'itinéraire. */
-function paintProgress() {
-  if (!map.getLayer('itineraire')) return;
-  const passed = cssColor('--route-passed');
-  for (const [id, color] of [['itineraire-bord', '--route-edge'], ['itineraire', '--route']]) {
-    map.setPaintProperty(id, 'line-gradient', [
-      'step', ['line-progress'], id === 'itineraire' ? passed : 'rgba(0, 0, 0, 0)', routeProgress, cssColor(color),
-    ]);
-  }
+  setOverlay('parcouru', []);
+  setOverlay('parcouru-recent', []);
+  passedUpTo = 0;
 }
 
 /**
- * Met à jour la partie parcourue. La carte la place par une fraction de la longueur totale,
- * imprécise sur un long trajet : tous les 2 km, on redessine donc le tracé depuis la moto.
+ * Recouvre de gris la partie parcourue. Seul le bout récent, très court, est redessiné
+ * souvent ; il est versé dans le calque « parcouru » tous les 500 m.
  */
 function setRouteProgress(route, along) {
-  if (along - routeAnchor > 2000 || along < routeAnchor) {
-    routeAnchor = Math.max(0, along - 300);
-    const { index } = locateOnRoute(route, routeAnchor);
-    setOverlay('itineraire', [feature('LineString', [pointOnRoute(route, routeAnchor), ...route.coords.slice(index + 1)])]);
+  if (along - passedUpTo > PASSED_CHUNK_M || along < passedUpTo) {
+    setOverlay('parcouru', [feature('LineString', sliceRoute(route, 0, along))]);
+    passedUpTo = along;
   }
-  const start = mercatorAt(route, routeAnchor);
-  routeProgress = (mercatorAt(route, along) - start) / (mercatorAt(route, route.total) - start || 1);
-  paintProgress();
+  setOverlay('parcouru-recent', [feature('LineString', sliceRoute(route, passedUpTo, along))]);
 }
 
 /** Flèche blanche posée sur la prochaine manœuvre. */
@@ -280,8 +275,9 @@ for (const id of ['lieux', 'gares']) {
 }
 
 map.on('rotate', () => {
+  if (guide.active) return; // la caméra tourne à chaque image, et la boussole est masquée
   const bearing = map.getBearing();
-  $('btn-compass').hidden = guide.active || (Math.abs(bearing) < 1 && map.getPitch() < 1);
+  $('btn-compass').hidden = Math.abs(bearing) < 1 && map.getPitch() < 1;
   $('compass-needle').style.transform = `rotate(${-bearing}deg)`;
 });
 map.on('pitchend', () => map.fire('rotate'));

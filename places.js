@@ -1,7 +1,7 @@
 /*
  * Places moto : les 5 plus proches d'un point, à Paris.
  *
- * On télécharge une fois tous les emplacements (environ 6 300) au premier usage, puis
+ * On télécharge une fois tous les emplacements (environ 6 300) après l'affichage de la carte, puis
  * les distances sont calculées dans le navigateur : la position n'est pas envoyée à Paris Data.
  */
 'use strict';
@@ -27,8 +27,9 @@ const STREET_TYPES = {
 };
 const SMALL_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'au', 'aux', 'à', 'en', 'sur']);
 
-// Recherche en cours : { around, choices: [{ place, distance }] }. around = null : autour de moi.
-const parking = { around: null, choices: [] };
+// Recherche en cours : { around, start, choices: [{ place, distance }] }.
+// around = null : autour de moi, et start = la position utilisée.
+const parking = { around: null, start: null, choices: [] };
 
 // ---------- Données ----------
 
@@ -96,9 +97,19 @@ async function downloadSpots() {
   state.spots = spots;
 }
 
-/** Charge les places au premier usage, puis les garde un jour dans le navigateur. */
-async function loadSpots() {
-  if (state.spots.length) return;
+let spotsLoading = null;
+
+/** Charge les places une seule fois, même si on les demande pendant le chargement. */
+function loadSpots() {
+  spotsLoading ??= readSpots().catch((error) => {
+    spotsLoading = null; // on pourra réessayer
+    throw error;
+  });
+  return spotsLoading;
+}
+
+/** Lit les places gardées dans le navigateur, sinon les télécharge. Elles y restent un jour. */
+async function readSpots() {
   try { localStorage.removeItem(OLD_SPOTS_KEY); } catch { /* stockage désactivé */ }
   const cache = store.get(SPOTS_KEY);
   if (!cache?.spots?.length) {
@@ -122,7 +133,7 @@ function nearestSpots(point, count, except = new Set()) {
 
 /** Propose les places autour d'un lieu, ou autour de la position si around est null. */
 async function openParking(around = null) {
-  Object.assign(parking, { around, choices: [] });
+  Object.assign(parking, { around, start: null, choices: [] });
   if (!guide.active) {
     resetMap();
     setFollowMe(false);
@@ -141,13 +152,22 @@ async function openParking(around = null) {
   try {
     const [center] = await Promise.all([around || ensurePosition(), loadSpots()]);
     if (parking.around !== around || document.body.dataset.view !== 'parking') return;
-    showChoices(nearestSpots(lonLat(center), NEAREST_COUNT), center);
+    parking.start = lonLat(center);
+    showChoices(nearestSpots(parking.start, NEAREST_COUNT), center);
   } catch (error) {
     console.error(error);
     setParkingStatus(/Localisation|Position|navigateur/.test(error.message)
       ? `${error.message} Tu peux aussi chercher un lieu, puis toucher « Places moto à côté ».`
       : 'Impossible de charger les places. Vérifie ta connexion, puis réessaie.');
   }
+}
+
+/** Appelée à chaque position : si l'on est en fait ailleurs, on refait la liste. */
+function checkParkingStart(position) {
+  if (document.body.dataset.view !== 'parking' || parking.around || !parking.start) return;
+  if (metersBetween(parking.start, lonLat(position)) <= START_MOVED_M) return;
+  parking.start = lonLat(position);
+  showChoices(nearestSpots(parking.start, NEAREST_COUNT), position);
 }
 
 function setParkingStatus(message) {
