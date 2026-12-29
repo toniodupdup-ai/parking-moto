@@ -48,7 +48,7 @@ function toView({ id, geometry, properties, providers, assets }, spot) {
 
 /** Cherche jusqu'à 3 vues de la place, prises d'endroits différents, la meilleure d'abord. */
 async function findViews(spot) {
-  const key = `${spot.lon.toFixed(6)},${spot.lat.toFixed(6)}`;
+  const key = spotKey(spot);
   if (knownViews.has(key)) return knownViews.get(key);
   const { features } = await getJson(PHOTO_URL, {
     place_position: key, place_distance: '4-30', place_fov_tolerance: 40, limit: 30,
@@ -154,19 +154,24 @@ function renderPhotoPin({ isOfficial, isRound, angle, field, distance }) {
 
 // ---------- Place suivante ----------
 
-/** Les places proposées, si l'on vient de la liste des plus proches. */
-const spotChoices = () => (preview.from === 'nearby' && nearby.kind === 'parking' ? nearby.choices : []);
+/** La place à proposer après celle-ci, dans la liste d'où l'on vient. Jamais une place votée absente. */
+function spotAfter(spot) {
+  const choices = preview.from === 'nearby' && nearby.kind === 'parking' ? nearby.choices : [];
+  const places = choices.map(({ place }) => place);
+  const rank = places.indexOf(spot);
+  if (rank < 0) return null;
+  return [...places.slice(rank + 1), ...places.slice(0, rank)].find((place) => !isMissing(place)) || null;
+}
 
 function renderNextSpot(spot) {
-  const choices = spotChoices();
-  const rank = choices.findIndex(({ place }) => place === spot);
-  $('btn-next-spot').hidden = rank < 0 || choices.length < 2;
-  $('btn-next-spot').textContent = `Place suivante (${rank + 1}/${choices.length})`;
+  $('btn-next-spot').hidden = !spotAfter(spot);
+  const existing = nearby.choices.filter(({ place }) => !isMissing(place));
+  const rank = existing.findIndex(({ place }) => place === spot);
+  $('btn-next-spot').textContent = `Place suivante${rank < 0 ? '' : ` (${rank + 1}/${existing.length})`}`;
 }
 
 $('btn-next-spot').addEventListener('click', () => {
-  const choices = spotChoices();
-  const rank = choices.findIndex(({ place }) => place === preview.target);
-  previewRoute(choices[(rank + 1) % choices.length].place);
+  const next = spotAfter(preview.target);
+  if (next) previewRoute(next);
 });
 $('btn-next-view').addEventListener('click', () => renderView((photo.index + 1) % photo.views.length));

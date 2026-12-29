@@ -222,6 +222,12 @@ body { margin: 0; color: var(--ink); font: 16px/1.35 var(--font); }
 .photo-next { position: absolute; right: 8px; bottom: 8px; min-height: 40px; padding: 0 14px; border-radius: 20px; background: rgb(20 22 27 / .78); color: #fff; font-weight: 600; font-size: .92rem; }
 .photo-caption { margin-top: 6px; color: var(--muted); font-size: .8rem; }
 .spot-actions { margin-top: 10px; }
+
+/* Vote sur place : gros boutons, on a souvent des gants */
+.vote { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 8px 8px 14px; border-radius: 18px; background: var(--blue-soft); }
+.vote p { flex: 1; font-weight: 600; line-height: 1.25; }
+.vote .btn { flex: none; min-width: 72px; background: var(--blue); color: #fff; }
+.missing { margin-top: 14px; font-size: .92rem; }
 .spot-actions a { text-decoration: none; }
 
 .favorite-actions { display: flex; gap: 18px; margin-top: 4px; }

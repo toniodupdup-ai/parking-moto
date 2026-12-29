@@ -23,6 +23,9 @@ App en ligne : https://toniodupdup-ai.github.io/parking-moto/
   « Street View » ouvre Google Maps.
 - **Pendant le trajet** : « Places moto à l'arrivée » permet de choisir une place sans s'arrêter de
   guider ; « C'est plein, place suivante » repart vers la place voisine.
+- **Dire si une place existe** : à l'arrivée, « Cet emplacement existe ? ». « Non » le retire de tes
+  propositions, « Oui » le marque comme confirmé. La question apparaît aussi sur l'aperçu d'une place
+  à moins de 50 m. « Options » permet de rétablir les emplacements retirés.
 
 ## Lancer l'app en local
 
@@ -45,6 +48,7 @@ la carte et la géolocalisation ont besoin d'une adresse `http://localhost` ou `
 - `places.js` : places moto de Paris
 - `stations.js` : stations-service et prix des carburants
 - `photo.js` : photo d'une place moto et passage à la suivante
+- `votes.js` : vote sur place, « Cet emplacement existe ? »
 - `itineraire.js` : calcul et aperçu d'un itinéraire
 - `pluie.js` : pluie prévue sur le trajet
 - `conduite.js` : caméra qui suit la moto (réglages en haut du fichier)
@@ -73,6 +77,7 @@ Trois réglages comptent beaucoup ; les changer peut faire saccader la carte :
 - La Ville de Paris recense les places, mais ne dit pas si elles sont libres.
 - Environ 7 places sur 10 ont une photo libre, et 1 sur 2 une photo bien cadrée de la Ville (mesuré sur
   un échantillon de places en décembre 2026). Elle montre la rue le jour de la prise de vue, pas les places libres.
+- Les votes sur l'existence d'une place restent dans le navigateur : les autres utilisateurs ne les voient pas.
 - Les prix sont déclarés par les stations : leur âge est affiché à partir de 2 jours, et ceux de plus
   de 30 jours sont écartés. Les données ne donnent pas l'enseigne.
 - La pluie est une prévision par quart d'heure, en 3 à 12 points du trajet : une averse très locale peut

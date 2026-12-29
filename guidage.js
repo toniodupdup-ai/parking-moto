@@ -239,9 +239,11 @@ function renderRemaining(meters) {
 function renderNavButton() {
   const { target, arrived } = guide;
   $('nav-target').textContent = arrived && target.spot
-    ? 'Si c\'est plein, je te guide vers la place suivante.' : `Vers ${target.name}`;
-  $('btn-nav-parking').textContent = target.spot ? 'C\'est plein, place suivante' : 'Places moto à l\'arrivée';
+    ? 'Je peux te guider vers la place suivante.' : `Vers ${target.name}`;
+  const nextLabel = isMissing(target) ? 'Aller à la place suivante' : 'C\'est plein, place suivante';
+  $('btn-nav-parking').textContent = target.spot ? nextLabel : 'Places moto à l\'arrivée';
   $('btn-nav-parking').hidden = !target.spot && (target.kind === 'fuel' || !isInParis(target));
+  renderVotes();
 }
 
 function setSound(on) {

@@ -116,10 +116,13 @@ async function readSpots() {
   if (Date.now() - cache.savedAt > SPOTS_MAX_AGE_MS) downloadSpots().catch(console.error);
 }
 
-/** Les places les plus proches d'un point [lon, lat], sauf celles à écarter. */
+/** Identifie une place : les données de la Ville n'ont pas de numéro stable dans notre téléchargement. */
+const spotKey = ({ lon, lat }) => `${lon.toFixed(6)},${lat.toFixed(6)}`;
+
+/** Les places les plus proches d'un point [lon, lat], sauf celles à écarter ou signalées absentes. */
 function nearestSpots(point, count, except = new Set()) {
   return state.spots
-    .filter((place) => !except.has(place))
+    .filter((place) => !except.has(place) && !isMissing(place))
     .map((place) => ({ place, distance: metersBetween(point, lonLat(place)) }))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, count);
@@ -135,9 +138,10 @@ NEARBY.parking = {
   async find(point) {
     await loadSpots();
     const choices = nearestSpots(point, NEAREST_COUNT);
-    return choices[0].distance > OUTSIDE_PARIS_M ? [] : choices;
+    return choices[0]?.distance > OUTSIDE_PARIS_M ? [] : choices;
   },
   row: ({ place, distance }) => ({
-    detail: `${formatPlaces(place.spot.places)}, ${place.spot.regime}`, aside: formatDistance(distance),
+    detail: `${formatPlaces(place.spot.places)}, ${place.spot.regime}${isConfirmed(place) ? ' · confirmée par toi' : ''}`,
+    aside: formatDistance(distance),
   }),
 };

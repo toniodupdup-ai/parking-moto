@@ -198,6 +198,7 @@ function previewRoute(target) {
   renderRain('');
   showView('route');
   showPhoto(target);
+  renderVotes();
   computePreview();
 }
 
@@ -208,6 +209,7 @@ async function computePreview() {
     const position = await ensurePosition();
     if (id !== preview.id) return;
     preview.start = lonLat(position);
+    renderVotes(); // on est peut-être déjà sur place
     drawMe();
     const route = await fetchRoute(position, target);
     if (id !== preview.id) return;
@@ -233,6 +235,7 @@ async function computePreview() {
 /** Appelée à chaque position : si le vrai départ est ailleurs, on refait le calcul. */
 function checkPreviewStart(position) {
   if (document.body.dataset.view !== 'route' || !preview.route) return;
+  renderVotes();
   if (metersBetween(preview.start, lonLat(position)) > START_MOVED_M) computePreview();
 }
 

@@ -10,6 +10,7 @@
  *   places.js      places moto de Paris
  *   stations.js    stations-service et prix des carburants
  *   photo.js       photo d'une place moto et passage à la suivante
+ *   votes.js       vote sur place : cet emplacement existe ?
  *   itineraire.js  calcul et aperçu d'un itinéraire
  *   pluie.js       pluie prévue sur le trajet
  *   conduite.js    caméra qui suit la moto
