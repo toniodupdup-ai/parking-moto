@@ -197,6 +197,7 @@ function previewRoute(target) {
   $('route-favorite').hidden = !target.favorite;
   renderRain('');
   showView('route');
+  showPhoto(target);
   computePreview();
 }
 

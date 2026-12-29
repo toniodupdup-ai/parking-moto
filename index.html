@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
         integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
   <!-- ?v= : à augmenter à chaque publication, pour que les navigateurs ne gardent pas l'ancien fichier -->
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-view="home">
   <div id="map" role="region" aria-label="Carte"></div>
@@ -139,9 +139,21 @@
         <button class="close" type="button" data-close aria-label="Fermer"></button>
       </header>
       <div class="view-body">
+        <figure id="spot-photo" class="photo" hidden>
+          <div id="photo-frame" class="photo-frame">
+            <p id="photo-message" role="status"></p>
+            <span id="photo-pin" class="photo-pin" aria-hidden="true" hidden>P</span>
+            <button id="btn-next-view" class="photo-next" type="button" hidden></button>
+          </div>
+          <figcaption id="photo-caption" class="photo-caption" hidden><span id="photo-date"></span> · <a id="link-photo" target="_blank" rel="noopener noreferrer"></a><span id="photo-pin-note"> · repère P approximatif</span></figcaption>
+        </figure>
         <div class="route-card">
           <div><p id="route-duration" class="route-duration" role="status"></p><p id="route-info" class="subtitle"></p></div>
           <button id="btn-start" class="btn btn-go" type="button">Démarrer</button>
+        </div>
+        <div id="spot-actions" class="buttons spot-actions" hidden>
+          <button id="btn-next-spot" class="btn" type="button"></button>
+          <a id="link-street-view" class="btn" target="_blank" rel="noopener noreferrer">Street View</a>
         </div>
         <p id="route-rain" class="rain" role="status">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15a4 4 0 0 1-.3-8 5.500 5.500 0 0 1 10.500 1.200A3.500 3.500 0 0 1 17 15M9 17.500 8 20M13 17.500 12 20M17 17.500 16 20"/></svg>
@@ -181,24 +193,25 @@
           <input id="zones-visible" type="checkbox" role="switch">
         </label>
         <p class="fine"><a href="https://radars.securite-routiere.gouv.fr/" target="_blank" rel="noopener noreferrer">Carte officielle des radars</a>, à consulter avant de partir.</p>
-        <p class="fine">Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> avec OpenFreeMap et <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a>, IGN, ministère de l'Intérieur, <a href="https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/" target="_blank" rel="noopener noreferrer">prix des carburants</a> (DGCCRF, Licence Ouverte), <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</p>
+        <p class="fine">Sources : <a href="https://opendata.paris.fr/explore/dataset/stationnement-voie-publique-emplacements/" target="_blank" rel="noopener noreferrer">Paris Data</a> (ODbL), <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> avec OpenFreeMap et <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a>, IGN, ministère de l'Intérieur, <a href="https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/" target="_blank" rel="noopener noreferrer">prix des carburants</a> (DGCCRF, Licence Ouverte), <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>), <a href="https://panoramax.fr/" target="_blank" rel="noopener noreferrer">Panoramax</a> (photos des places, licence indiquée sous chacune).</p>
       </div>
     </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
           integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin=""></script>
-  <script src="app.js?v=6"></script>
-  <script src="fond.js?v=6"></script>
-  <script src="carte.js?v=6"></script>
-  <script src="recherche.js?v=6"></script>
-  <script src="favoris.js?v=6"></script>
-  <script src="proches.js?v=6"></script>
-  <script src="places.js?v=6"></script>
-  <script src="stations.js?v=6"></script>
-  <script src="itineraire.js?v=6"></script>
-  <script src="pluie.js?v=6"></script>
-  <script src="conduite.js?v=6"></script>
-  <script src="guidage.js?v=6"></script>
+  <script src="app.js?v=7"></script>
+  <script src="fond.js?v=7"></script>
+  <script src="carte.js?v=7"></script>
+  <script src="recherche.js?v=7"></script>
+  <script src="favoris.js?v=7"></script>
+  <script src="proches.js?v=7"></script>
+  <script src="places.js?v=7"></script>
+  <script src="stations.js?v=7"></script>
+  <script src="photo.js?v=7"></script>
+  <script src="itineraire.js?v=7"></script>
+  <script src="pluie.js?v=7"></script>
+  <script src="conduite.js?v=7"></script>
+  <script src="guidage.js?v=7"></script>
 </body>
 </html>

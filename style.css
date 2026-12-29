@@ -211,6 +211,19 @@ body { margin: 0; color: var(--ink); font: 16px/1.35 var(--font); }
 .rain.wet { font-weight: 600; }
 .rain.wet svg { color: var(--blue); }
 .rain:has(span:empty) svg { visibility: hidden; }
+
+/* Photo d'une place : même proportion que PHOTO_RATIO dans photo.js */
+.photo { margin: 0 0 12px; }
+.photo-frame { position: relative; aspect-ratio: 1.9; display: grid; place-items: center; overflow: hidden; border-radius: 18px; background-color: var(--field); }
+.photo-frame:not(.ready) { background-image: none !important; }
+.photo-frame p { padding: 16px; color: var(--muted); text-align: center; text-wrap: balance; }
+.photo-pin { position: absolute; width: 30px; height: 30px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: var(--blue); color: #fff; font: 700 1rem/1 var(--display); box-shadow: 0 2px 8px rgb(0 0 0 / .45); transform: translate(-50%, calc(-100% - 8px)); }
+.photo-pin::after { content: ""; position: absolute; left: 50%; bottom: -9px; border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; transform: translateX(-50%); }
+.photo-next { position: absolute; right: 8px; bottom: 8px; min-height: 40px; padding: 0 14px; border-radius: 20px; background: rgb(20 22 27 / .78); color: #fff; font-weight: 600; font-size: .92rem; }
+.photo-caption { margin-top: 6px; color: var(--muted); font-size: .8rem; }
+.spot-actions { margin-top: 10px; }
+.spot-actions a { text-decoration: none; }
+
 .favorite-actions { display: flex; gap: 18px; margin-top: 4px; }
 
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
